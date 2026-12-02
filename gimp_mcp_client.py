@@ -7,7 +7,9 @@ Compatible with GIMP 3.x and FastMCP.
 import os
 import sys
 import json
+import select
 import socket
+import threading
 import logging
 from typing import Any, Optional
 from mcp.server.fastmcp import FastMCP, Context
@@ -17,6 +19,9 @@ logger = logging.getLogger("GimpMCPClient")
 
 DEFAULT_HOST = os.environ.get("GIMP_MCP_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("GIMP_MCP_PORT", "9876"))
+# The GIMP plugin aborts a command after 60s; leave margin so its error
+# response wins over a client-side timeout.
+SOCKET_TIMEOUT = 90.0
 
 
 class GimpConnection:
@@ -27,13 +32,14 @@ class GimpConnection:
         self.port = port
         self.sock: Optional[socket.socket] = None
         self.file_in = None
+        self._lock = threading.Lock()
 
     def connect(self):
         if self.sock:
             return
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(15.0)
+            sock.settimeout(SOCKET_TIMEOUT)
             sock.connect((self.host, self.port))
             self.sock = sock
             self.file_in = sock.makefile('r', encoding='utf-8')
@@ -57,36 +63,48 @@ class GimpConnection:
             self.sock = None
             self.file_in = None
 
-    def send_command(self, command: str, params: Optional[dict] = None) -> dict:
+    def _drop_if_closed(self):
+        """Close a socket the server has shut down, before writing to it."""
         if not self.sock:
-            self.connect()
-
-        payload = {
-            "command": command,
-            "type": command,  # Backwards compatibility
-            "params": params or {}
-        }
-        msg = json.dumps(payload) + "\n"
-
+            return
         try:
-            self.sock.sendall(msg.encode('utf-8'))
-            line = self.file_in.readline()
-            if not line:
-                raise ConnectionError("Server closed connection unexpectedly")
-            return json.loads(line)
-        except Exception as e:
+            readable, _, _ = select.select([self.sock], [], [], 0)
+        except (OSError, ValueError):
+            readable = True
+        if readable:
             self.close()
-            # Try once to reconnect and retry
-            try:
+
+    def send_command(self, command: str, params: Optional[dict] = None) -> dict:
+        # Serialize requests: FastMCP may call tools from several threads, and
+        # one socket can only carry one request/response pair at a time.
+        with self._lock:
+            self._drop_if_closed()
+            if not self.sock:
                 self.connect()
+
+            payload = {
+                "command": command,
+                "type": command,  # Backwards compatibility
+                "params": params or {}
+            }
+            msg = json.dumps(payload) + "\n"
+
+            try:
                 self.sock.sendall(msg.encode('utf-8'))
                 line = self.file_in.readline()
                 if not line:
-                    raise ConnectionError("Server closed connection on retry")
+                    raise ConnectionError("Server closed connection unexpectedly")
                 return json.loads(line)
-            except Exception as retry_err:
+            except (socket.timeout, TimeoutError) as e:
                 self.close()
-                raise ConnectionError(f"Communication error with GIMP: {retry_err}")
+                raise ConnectionError(
+                    f"Timed out after {SOCKET_TIMEOUT:.0f}s waiting for GIMP. "
+                    "The command may still be running; it was not retried to avoid "
+                    "executing it twice."
+                ) from e
+            except Exception as e:
+                self.close()
+                raise ConnectionError(f"Communication error with GIMP: {e}") from e
 
 
 # Global connection instance
@@ -106,6 +124,11 @@ def execute_cmd(command: str, params: Optional[dict] = None) -> str:
         conn = get_connection()
         res = conn.send_command(command, params)
         if res.get("status") == "success":
+            if command == "run_python":
+                return json.dumps(
+                    {"output": res.get("output", ""), "result": res.get("result")},
+                    indent=2,
+                )
             return json.dumps(res.get("result", {}), indent=2)
         else:
             return json.dumps({"error": res.get("message", "Unknown error")}, indent=2)
@@ -140,7 +163,7 @@ def gimp_list_images() -> str:
 @mcp.tool()
 def gimp_get_image(image_id: Optional[int] = None) -> str:
     """Get detailed information for a specific image, including layers and dimensions.
-    If image_id is omitted, returns info for the first active image.
+    If image_id is omitted, returns info for the first open image.
 
     Parameters:
     - image_id: The ID of the image (optional)
@@ -155,13 +178,12 @@ def gimp_get_image(image_id: Optional[int] = None) -> str:
 
 
 @mcp.tool()
-def gimp_create_image(width: int = 800, height: int = 600, name: str = "New Image", fill_type: str = "WHITE") -> str:
+def gimp_create_image(width: int = 800, height: int = 600, fill_type: str = "WHITE") -> str:
     """Create a new image in GIMP with a default background layer.
 
     Parameters:
     - width: Width of the image in pixels (default 800)
     - height: Height of the image in pixels (default 600)
-    - name: Name of the image (default 'New Image')
     - fill_type: Fill background with 'WHITE', 'TRANSPARENT', 'FOREGROUND', or 'BACKGROUND'
 
     Returns:
@@ -170,7 +192,6 @@ def gimp_create_image(width: int = 800, height: int = 600, name: str = "New Imag
     return execute_cmd("image_new", {
         "width": width,
         "height": height,
-        "name": name,
         "fill_type": fill_type
     })
 

@@ -1,6 +1,6 @@
 # GIMP-MCP: Integrating GIMP with AI through Model Context Protocol
 
-**GIMP-MCP** connects the **GNU Image Manipulation Program (GIMP 3.x / 2.10+)** with AI models using the **Model Context Protocol (MCP)**. This integration enables AI assistants (such as Claude, Antigravity, Cursor, and custom MCP clients) to interact directly with GIMP: inspecting open canvases, creating layers, scaling images, applying GEGL filters, executing PDB procedures, and running custom Python scripts in real time.
+**GIMP-MCP** connects the **GNU Image Manipulation Program (GIMP 3.x)** with AI models using the **Model Context Protocol (MCP)**. This integration enables AI assistants (such as Claude, Antigravity, Cursor, and custom MCP clients) to interact directly with GIMP: inspecting open canvases, creating layers, scaling images, applying GEGL filters, executing PDB procedures, and running custom Python scripts in real time.
 
 ---
 
@@ -22,7 +22,7 @@
 
 ## Features
 
-- **Full GIMP 3.x & 2.10+ Compatibility**: Native support for GIMP 3.x GObject Introspection (`gi.repository.Gimp`, `Gegl`, `GLib`, `Gtk`).
+- **GIMP 3.x Support**: Native GObject Introspection bindings (`gi.repository.Gimp`, `Gegl`, `GLib`, `Gtk`). GIMP 2.10 is not supported.
 - **Interactive Control GUI**: When started from GIMP's menu, a lightweight status window appears showing connection state, live activity logs, and a Stop button without blocking or freezing GIMP.
 - **Headless & Batch Support**: Can also run headlessly in batch mode or automated workflows using `gimp-console`.
 - **1000+ PDB Procedures**: Execute any procedure from GIMP's Procedural Database with automatic type conversion for images, drawables, files, and colors.
@@ -34,7 +34,7 @@
 
 ## Prerequisites
 
-- **GIMP 3.0+** (tested on GIMP 3.2.6) or GIMP 2.10.
+- **GIMP 3.0+** (tested on GIMP 3.2.6).
 - **Python 3.10+** with `PyGObject` installed.
 - Required Python dependencies:
   ```bash
@@ -133,7 +133,7 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 |------|-------------|
 | `gimp_status` | Check if GIMP is connected, get GIMP version and open canvas count |
 | `gimp_list_images` | List all open images with ID, width, height, and title |
-| `gimp_get_image` | Inspect active or specific image details, dimensions, and layer tree |
+| `gimp_get_image` | Inspect a specific image (or the first open image), its dimensions, and layer tree |
 | `gimp_create_image` | Create a new canvas with customizable dimensions and fill color |
 | `gimp_list_layers` | List all layers in an image |
 | `gimp_create_layer` | Add a new layer with custom dimensions, opacity, and blend mode |

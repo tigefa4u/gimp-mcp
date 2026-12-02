@@ -179,6 +179,14 @@ class MCPServer:
 
     # ------------------ Command Handlers ------------------
 
+    def _display_image(self, img):
+        """Show a new or loaded image in GIMP's UI when one is available."""
+        try:
+            if Gimp.default_display() is not None:
+                Gimp.Display.new(img)
+        except Exception as e:
+            self.log(f"Could not display image {img.get_id()}: {e}")
+
     def _cmd_ping(self, params):
         return {
             "status": "success",
@@ -246,7 +254,6 @@ class MCPServer:
         width = int(params.get("width", 800))
         height = int(params.get("height", 600))
         base_type = int(params.get("type", Gimp.ImageBaseType.RGB))
-        name = params.get("name", "New Image")
         fill_type = params.get("fill_type", "WHITE")
 
         img = Gimp.Image.new(width, height, base_type)
@@ -263,6 +270,7 @@ class MCPServer:
         f_enum = fill_enum_map.get(str(fill_type).upper(), Gimp.FillType.WHITE)
         layer.edit_fill(f_enum)
 
+        self._display_image(img)
         Gimp.displays_flush()
         return {
             "status": "success",
@@ -335,6 +343,13 @@ class MCPServer:
         if not img or not layer:
             return {"status": "error", "message": "Image or layer not found"}
 
+        layer_img = layer.get_image()
+        if not layer_img or layer_img.get_id() != img.get_id():
+            return {
+                "status": "error",
+                "message": f"Layer {layer_id} does not belong to image {image_id}",
+            }
+
         img.remove_layer(layer)
         Gimp.displays_flush()
         return {"status": "success"}
@@ -372,6 +387,7 @@ class MCPServer:
         if not img:
             return {"status": "error", "message": f"Failed to load image: {file_path}"}
 
+        self._display_image(img)
         Gimp.displays_flush()
         return {
             "status": "success",
@@ -502,6 +518,10 @@ class MCPServer:
             return None
         if isinstance(val, (int, float, str, bool)):
             return val
+        if isinstance(val, dict):
+            return {str(k): self._serialize_val(v) for k, v in val.items()}
+        if isinstance(val, (list, tuple, set)):
+            return [self._serialize_val(v) for v in val]
         if hasattr(val, "get_id"):
             info = {"id": val.get_id(), "type": val.__class__.__name__}
             if hasattr(val, "get_name"):
@@ -511,7 +531,12 @@ class MCPServer:
             return list(val.get_rgba())
         if hasattr(val, "get_path"):
             return val.get_path()
-        return str(val)
+        try:
+            return str(val)
+        except Exception:
+            # Some non-introspected boxed types (e.g. GimpCoreObjectArray)
+            # cannot even be represented; report the type instead of failing.
+            return {"type": val.__class__.__name__}
 
     def _cmd_pdb_list(self, params):
         filter_str = params.get("filter", "").lower()
@@ -692,10 +717,12 @@ class MCPPlugin(Gimp.PlugIn):
                 has_gui = False
 
         if has_gui:
-            self._run_gui(procedure, port)
+            started = self._run_gui(procedure, port)
         else:
-            self._run_headless(procedure, port)
+            started = self._run_headless(procedure, port)
 
+        if not started:
+            return procedure.new_return_values(Gimp.PDBStatusType.EXECUTION_ERROR, GLib.Error())
         return procedure.new_return_values(Gimp.PDBStatusType.SUCCESS, GLib.Error())
 
     def _run_gui(self, procedure, port):
@@ -715,7 +742,6 @@ class MCPPlugin(Gimp.PlugIn):
         status_box.pack_start(icon, False, False, 0)
 
         status_label = Gtk.Label()
-        status_label.set_markup(f"<b>GIMP MCP Server is active</b>\nListening on 127.0.0.1:{port}")
         status_box.pack_start(status_label, False, False, 0)
         vbox.pack_start(status_box, False, False, 0)
 
@@ -740,7 +766,13 @@ class MCPPlugin(Gimp.PlugIn):
 
         # Server instance
         self._server = MCPServer(port=port, log_cb=append_log)
-        self._server.start()
+        started = self._server.start()
+        if started:
+            status_label.set_markup(f"<b>GIMP MCP Server is active</b>\nListening on 127.0.0.1:{port}")
+        else:
+            status_label.set_markup(
+                f"<b>Failed to start GIMP MCP Server</b>\nPort {port} may already be in use.\nSee the activity log."
+            )
 
         # Stop button
         btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -759,11 +791,14 @@ class MCPPlugin(Gimp.PlugIn):
 
         window.show_all()
         Gtk.main()
+        return started
 
     def _run_headless(self, procedure, port):
-        loop = GLib.MainLoop()
         self._server = MCPServer(port=port)
-        self._server.start()
+        if not self._server.start():
+            self._server = None
+            return False
+        loop = GLib.MainLoop()
         try:
             loop.run()
         except KeyboardInterrupt:
@@ -772,6 +807,7 @@ class MCPPlugin(Gimp.PlugIn):
             if self._server:
                 self._server.stop()
                 self._server = None
+        return True
 
 
 Gimp.main(MCPPlugin.__gtype__, sys.argv)

@@ -410,6 +410,11 @@ class MCPServer:
             return {"status": "error", "message": f"Unknown selection operation: {operation}"}
 
         try:
+            # GIMP 3's select_polygon also reads the context feather state.
+            # Tool callers expect the feather parameter to be authoritative,
+            # so clear any value left behind by earlier run_python/PDB calls.
+            Gimp.context_set_feather(False)
+            Gimp.context_set_feather_radius(0.0, 0.0)
             # GIMP 3's GI signature says "segs:list", but the C API takes a
             # flat gdouble array. A list of Gimp.Vector2 crashes the plug-in.
             ok = img.select_polygon(op, flat)

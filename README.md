@@ -140,6 +140,7 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_layer_visibility` | Toggle visibility of any layer |
 | `gimp_set_layer_opacity` | Adjust opacity (0.0 - 100.0) of a layer |
 | `gimp_remove_layer` | Delete a layer from an image |
+| `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_open_file` | Open an existing image file from disk |
 | `gimp_save_image` | Save/export image to PNG, JPEG, TIFF, or XCF |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |

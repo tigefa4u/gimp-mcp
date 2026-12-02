@@ -160,6 +160,7 @@ class MCPServer:
             "layer_remove": self._cmd_layer_remove,
             "layer_set_visible": self._cmd_layer_set_visible,
             "layer_set_opacity": self._cmd_layer_set_opacity,
+            "select_polygon": self._cmd_select_polygon,
             "file_load": self._cmd_file_load,
             "file_save": self._cmd_file_save,
             "apply_filter": self._cmd_apply_filter,
@@ -373,6 +374,61 @@ class MCPServer:
         layer.set_opacity(opacity)
         Gimp.displays_flush()
         return {"status": "success"}
+
+    def _cmd_select_polygon(self, params):
+        image_id = params.get("image_id")
+        if image_id is None:
+            return {"status": "error", "message": "Missing 'image_id'"}
+        img = Gimp.Image.get_by_id(int(image_id))
+        if not img:
+            return {"status": "error", "message": f"Image {image_id} not found"}
+
+        points = params.get("points")
+        if not isinstance(points, (list, tuple)):
+            return {"status": "error", "message": "Missing or invalid 'points'"}
+        try:
+            if points and all(isinstance(p, (list, tuple)) for p in points):
+                flat = []
+                for point in points:
+                    if len(point) != 2:
+                        raise ValueError("each point must be [x, y]")
+                    flat.extend((float(point[0]), float(point[1])))
+            else:
+                flat = [float(value) for value in points]
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid polygon points: {e}"}
+        if len(flat) < 6 or len(flat) % 2:
+            return {"status": "error", "message": "Polygon needs at least 3 [x, y] points"}
+
+        operation = params.get("operation", "REPLACE")
+        try:
+            if isinstance(operation, int):
+                op = Gimp.ChannelOps(operation)
+            else:
+                op = getattr(Gimp.ChannelOps, str(operation).upper())
+        except (TypeError, ValueError, AttributeError):
+            return {"status": "error", "message": f"Unknown selection operation: {operation}"}
+
+        try:
+            # GIMP 3's GI signature says "segs:list", but the C API takes a
+            # flat gdouble array. A list of Gimp.Vector2 crashes the plug-in.
+            ok = img.select_polygon(op, flat)
+            feather = float(params.get("feather", 0.0))
+            if feather > 0:
+                Gimp.Selection.feather(img, feather)
+            bounds = Gimp.Selection.bounds(img)
+        except Exception as e:
+            return {"status": "error", "message": f"Polygon selection failed: {e}"}
+
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "non_empty": bool(bounds[1]),
+                "bounds": [int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])],
+            },
+        }
 
     def _cmd_file_load(self, params):
         file_path = params.get("path")

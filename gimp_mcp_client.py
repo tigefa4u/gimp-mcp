@@ -287,6 +287,27 @@ def gimp_remove_layer(image_id: int, layer_id: int) -> str:
 
 
 @mcp.tool()
+def gimp_select_polygon(image_id: int, points: list, operation: str = "REPLACE", feather: float = 0.0) -> str:
+    """Create a polygon selection over an image.
+
+    Parameters:
+    - image_id: The ID of the image
+    - points: List of [x, y] pairs, or a flat [x1, y1, x2, y2, ...] list
+    - operation: Selection operation: 'REPLACE', 'ADD', 'SUBTRACT', or 'INTERSECT'
+    - feather: Optional feather radius in pixels
+
+    Returns:
+    - JSON object with the selection bounds.
+    """
+    return execute_cmd("select_polygon", {
+        "image_id": image_id,
+        "points": points,
+        "operation": operation,
+        "feather": feather,
+    })
+
+
+@mcp.tool()
 def gimp_open_file(file_path: str) -> str:
     """Open an image file from disk into GIMP.
 

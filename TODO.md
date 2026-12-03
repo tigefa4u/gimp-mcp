@@ -1,0 +1,270 @@
+# gimp-mcp TODO
+
+Status as of GIMP 3.2.6: **27 first-class MCP tools** and **1,031 PDB procedures**.
+Everything below is **not yet a first-class tool**. Many gaps are already reachable
+through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
+[Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
+
+- [x] = implemented as a typed MCP tool
+- [ ] = not implemented as a first-class MCP tool
+
+## Current first-class tools
+
+```
+status, list_images, get_image, create_image, list_layers, create_layer,
+set_layer_visibility, set_layer_opacity, remove_layer,
+select_polygon, select_freehand, select_foreground, select_none,
+invert_selection, clear_selection, crop_to_selection, autocrop, resize_canvas,
+open_file, save_image, apply_filter,
+execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display, call_api
+```
+
+The deliberate escape hatches are `gimp_execute_pdb` (any PDB procedure) and
+`gimp_run_python` (any GIMP Python API). They do not replace validated,
+discoverable, crash-resistant first-class tools.
+
+## TODO
+
+### 1. Image lifecycle and transforms
+
+- [ ] Scale image (`gimp-image-scale`)
+- [ ] Resize image / print size (`gimp-image-resize`)
+- [ ] Set/get resolution and unit (`gimp-image-set-resolution`, `gimp-image-get-resolution`, `gimp-image-set-unit`)
+- [ ] Duplicate image
+- [ ] Close/delete image
+- [ ] Flatten image (`gimp-image-flatten`)
+- [ ] Merge visible layers (`gimp-image-merge-visible-layers`)
+- [ ] Resize image to layers/content (`gimp-image-resize-to-layers`)
+- [ ] Convert color mode: RGB, grayscale, indexed (`gimp-image-convert-*`)
+- [ ] Set precision and dither matrix (`gimp-image-set-precision`, `gimp-image-convert-set-dither-matrix`)
+- [ ] Assign/convert color profile; soft-proofing and out-of-gamut settings
+- [ ] Image metadata/parasites and exported-file lookup
+- [ ] Image thumbnails (`gimp-image-get-thumbnail`, `gimp-file-create-thumbnail`)
+- [ ] Undo groups, undo enable/disable, redo (`gimp-image-undo-*`)
+- [ ] Selected layers/drawables/channels/paths setters and getters
+- [ ] Default new-layer mode/name; image color picker
+- [ ] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
+- [ ] Import/export paths from file
+
+### 2. Layers and items
+
+- [ ] Scale/resize layer (`gimp-layer-scale`, `gimp-layer-resize`, `gimp-layer-resize-to-image-size`)
+- [ ] Rotate/flip/shear/offset layer or item (`gimp-item-transform-*`, `gimp-drawable-offset`)
+- [ ] Transform with matrix/2D/perspective
+- [ ] Layer masks: create, add, remove, apply, edit, show, from mask
+- [ ] Layer groups: create, merge, expand/collapse
+- [ ] Duplicate/copy layer; new layer from drawable/visible/mask
+- [ ] Merge down / merge group / flatten group
+- [ ] Set layer name, color tag, tattoo, offsets, composite mode/space, blend space
+- [ ] Locks: alpha, content, position, visibility
+- [ ] Add/remove alpha channel
+- [ ] Link layers (GIMP 3.2): create, set/get file, MIME type
+- [ ] Vector layers (GIMP 3.2): create, update, fill/stroke settings, path
+- [ ] Floating selection: anchor, attach, remove, to layer
+- [ ] Crop layer to selection; align layer
+- [ ] Layer thumbnail and boundary size
+- [ ] Layer filters: list/get/remove/merge, visibility, opacity, operation details
+- [ ] Item visibility/name/parent/children/lock/parasite helpers
+
+### 3. Drawables and painting
+
+- [ ] Fill with foreground/background/pattern/white/transparent (`gimp-drawable-edit-fill`)
+- [ ] Bucket fill and gradient fill
+- [ ] Stroke selection or item (`gimp-drawable-edit-stroke-*`)
+- [ ] Edit copy/cut/paste, named buffers, paste as new image/layer
+- [ ] Brightness/contrast, levels, curves, hue/saturation, color balance, colorize, desaturate, equalize, posterize, threshold, shadows/highlights
+- [ ] Get/set pixel, histogram, thumbnail data
+- [ ] GEGL filter chain management: list, remove, merge, visible, opacity, config, operation details
+- [ ] Drawable shadow buffer operations
+- [ ] Paint tools: brush, pencil, eraser, airbrush, ink, mypaint brush, clone, heal, smudge, dodge/burn, blur/sharp
+- [ ] Read/write/edit selection masks and channels as drawables
+
+### 4. Selections
+
+- [ ] Rectangle, ellipse, rounded rectangle selection
+- [ ] Select all, select by color, contiguous/fuzzy select
+- [ ] Grow, shrink, border, feather, sharpen, flood (`gimp-selection-*`)
+- [ ] Save/load selection to channel
+- [ ] Selection to channel/path; channel/path to selection
+- [ ] Translate selection; selection value/mask bounds
+- [ ] Select item alpha (`gimp-image-select-item`)
+- [ ] Selection editor / interactive selection control
+- [ ] Isolate and restore all context state used by selection (feather, threshold, antialias, sample merged)
+
+### 5. Channels
+
+- [ ] Create/copy/duplicate/delete channel
+- [ ] New channel from component
+- [ ] Combine masks
+- [ ] Channel opacity/color/show-masked
+- [ ] Channel to selection; selection to channel
+- [ ] Channel thumbnail and attributes
+
+### 6. Paths
+
+- [ ] Create/copy/delete path
+- [ ] Bezier strokes: move/line/conic/cubic, close, interpolate
+- [ ] Stroke from points; get strokes/points/length
+- [ ] Translate/scale/rotate/flip strokes and paths
+- [ ] Path from text layer; text along path
+- [ ] Selection to path; path to selection
+- [ ] Stroke path with paint tool
+- [ ] Import/export paths
+
+### 7. Text
+
+- [ ] Create/edit text layer
+- [ ] Set/get font, font size and unit
+- [ ] Color, justification, indent, line spacing, kerning, language, hint style
+- [ ] Antialias and box mode
+- [ ] Outline: color, width, style, cap, join, miter, dash, antialias
+- [ ] Resize/render text layer
+- [ ] Path from text; text along path
+- [ ] Font listing and font resource management
+
+### 8. Context, tools, and resources
+
+- [ ] Foreground/background color get/set, swap, default colors, palette
+- [ ] Brush, pattern, gradient, palette, font, dynamics, mypaint brush, ink
+- [ ] Sample threshold/criterion/merged/transparent
+- [ ] Interpolation and transform direction
+- [ ] Paint method, line width/style/cap/join/miter/dash, stroke method
+- [ ] Emulate brush dynamics, paint fade length/repeat
+- [ ] Default context values and context reset
+- [ ] Resource listing/refresh/popups/delete/rename
+- [ ] Buffer management (named copy/paste, list, rename, delete)
+- [ ] Save/restore plugin context around tools
+
+### 9. File formats and export
+
+- [ ] JPEG export/load and options (`file-jpeg-*`)
+- [ ] PNG export/load and options (`file-png-*`)
+- [ ] TIFF export/load and options (`file-tiff-*`)
+- [ ] WebP export/load and options (`file-webp-*`)
+- [ ] HEIF/AVIF export/load (`file-heif-*`)
+- [ ] PSD export/load/merged/metadata (`file-psd-*`)
+- [ ] PDF export/load/multi-page (`file-pdf-*`)
+- [ ] GIF, ICO, ICNS, OpenRaster, PS, FLI/ANI
+- [ ] GIMP brush/pattern/gradient/palette resource formats (GBR/GIH/PAT/XMC)
+- [ ] Raw loaders and thumbnails
+- [ ] Load layers vs whole image (`gimp-file-load-layer(s)`)
+- [ ] Save/export as, overwrite, export selection, export options introspection
+- [ ] XCF save and layered export
+- [ ] Metadata/EXIF/IPTC/XMP preservation and editing
+- [ ] File format capability discovery
+
+### 10. Guides, grids, sample points
+
+- [ ] Add/delete/find guide
+- [ ] Add/delete/find grid
+- [ ] Add/delete/find sample point
+- [ ] Guide/grid/sample-point setters and enumeration
+
+### 11. Parasites, metadata, and color management
+
+- [ ] Attach/detach/list parasites on image/item/drawable
+- [ ] Metadata load/save/find
+- [ ] Color profile assign/convert
+- [ ] Soft-proofing, black-point compensation, out-of-gamut, simulate paper/ink
+- [ ] Dither matrix and precision conversion helpers
+
+### 12. Undo, display, progress, and UI
+
+- [ ] Undo/redo, undo enable/disable, undo freeze/thaw, undo groups
+- [ ] Display new/delete/present/window handle
+- [ ] Progress begin/end/pulse/text/cancel, progress window handle
+- [ ] Message handler get/set and message display
+- [ ] Resource popups for brushes/gradients/palettes/patterns/fonts
+- [ ] Image/item/drawable popup helpers
+- [ ] Help/online procedure browser and plugin examples
+
+### 13. Advanced GIMP 3.2 features
+
+- [ ] Vector layer fill/stroke/path editing
+- [ ] Link layer file/MIME handling
+- [ ] Floating selection workflows
+- [ ] Non-destructive filter stack management
+- [ ] Layer masks as editable channels
+- [ ] Color-managed export and soft proofing
+- [ ] Multi-page/multi-layer document workflows
+
+## Infrastructure
+
+These are not GIMP features, but they block reliable coverage.
+
+- [ ] Generic PDB array arguments: `GimpDoubleArray`, `GimpInt32Array`, `GimpValueArray`, `GimpCoreObjectArray`
+- [ ] Generic resource arguments: brush, gradient, palette, pattern, font, dynamics
+- [ ] Complete return serialization: arrays, boxed types, resources, colors, files, bytes, displays, progress
+- [ ] `GimpCoreObjectArray` decoding (currently returns `{"type": "GBoxed"}`)
+- [ ] Generic instance-method invocation instead of the module-only `call_api`
+- [ ] Context isolation for every tool: sample threshold, sample merged, antialias, interpolation, transform direction, paint options
+- [ ] Cancellation/progress for long-running PDB and Python calls
+- [ ] Plugin crash detection, bridge reconnect, and a clean error surface
+- [ ] Structured error codes and tracebacks in MCP responses
+- [ ] Timeout policy documented for client and server
+- [ ] Automated tests: headless integration, GUI smoke, selection/crop, file formats, invalid inputs
+- [ ] Regression tests for the `select_polygon` crash and context-feather leak
+- [ ] Tool reference documentation with examples and limitations
+- [ ] Installer/version checks for GIMP 3.x; make the unsupported 2.10 boundary explicit
+- [ ] Release/versioning and changelog process
+- [ ] Security note: `gimp_run_python` is arbitrary code execution; localhost-only is not authentication
+
+## Known limitations
+
+- `Gimp.Image.select_polygon` crashes the plug-in when given `Gimp.Vector2`; use flat doubles or `gimp_select_polygon`.
+- `Gimp.Selection` methods are static and require the image argument.
+- `gimp_select_foreground` supports only `MATTING`; trimap quality strongly affects edge quality. It produced jagged edges on the Tigefa head artwork.
+- Scissors Select has no scriptable PDB entry.
+- `gimp_execute_pdb` cannot construct array/resource arguments or fully decode array returns.
+- `gimp_run_python` can call unsafe APIs and crash the plug-in process.
+- No undo/redo or image-delete first-class tools.
+- No generic file-export-options support beyond GIMP's `file_save` dispatch.
+- No automated test suite yet.
+
+## Suggested priority
+
+1. **P0**: image scale, layer transforms, layer masks, selection by color/contiguous, export-options, undo/redo, generic array conversion.
+2. **P1**: text, paths, channels, color operations, file format options, context/resource handling, guides/grids.
+3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
+
+## PDB coverage appendix
+
+Top-level procedure families in GIMP 3.2.6 (count of procedures):
+
+| Family | Count | Examples |
+|---|---:|---|
+| `gimp-image-*` | 137 | `gimp-image-scale`, `gimp-image-flatten`, `gimp-image-select-color` |
+| `gimp-context-*` | 121 | `gimp-context-set-brush`, `gimp-context-set-sample-threshold-int` |
+| `plug-in-*` | 69 | `plug-in-gfig`, `plug-in-borderaverage` |
+| `gimp-drawable-*` | 56 | `gimp-drawable-levels`, `gimp-drawable-edit-fill` |
+| `gimp-text-layer-*` | 50 | `gimp-text-layer-set-font`, `gimp-text-layer-set-outline-color` |
+| `gimp-item-*` | 46 | `gimp-item-transform-scale`, `gimp-item-set-name` |
+| `script-fu-*` | 43 | `script-fu-fuzzy-border`, `script-fu-make-brush-elliptical` |
+| `gimp-layer-*` | 34 | `gimp-layer-create-mask`, `gimp-layer-scale` |
+| `gimp-gradient-*` | 28 | `gimp-gradient-segment-set-right-color` |
+| `file-raw-*` | 27 | `file-raw-placeholder-*-load` |
+| `gimp-vector-layer-*` | 27 | `gimp-vector-layer-new`, `gimp-vector-layer-set-fill-color` |
+| `gimp-path-*` | 22 | `gimp-path-bezier-stroke-lineto`, `gimp-path-new-from-text-layer` |
+| `gimp-brush-*` | 18 | `gimp-brush-set-spacing` |
+| `gimp-palette-*` | 17 | `gimp-palette-add-entry` |
+| `gimp-selection-*` | 14 | `gimp-selection-grow`, `gimp-selection-save` |
+| `gimp-resource-*` | 11 | `gimp-resource-delete`, `gimp-resource-rename` |
+| `gimp-channel-*` | 10 | `gimp-channel-new-from-component` |
+| `gimp-edit-*` | 10 | `gimp-edit-paste`, `gimp-edit-named-copy` |
+| `gimp-help-*` | 10 | `gimp-help-using-selections` |
+| `python-fu-*` | 10 | `python-fu-eval`, `python-fu-console` |
+| `gimp-buffer-*` | 6 | `gimp-buffer-delete`, `gimp-buffer-get-bytes` |
+| `gimp-file-*` | 6 | `gimp-file-load-layer`, `gimp-file-create-thumbnail` |
+| `gimp-display-*` | 5 | `gimp-display-new`, `gimp-display-present` |
+| `gimp-progress-*` | 5 | `gimp-progress-pulse` |
+| `gimp-floating-sel-*` | 4 | `gimp-floating-sel-to-layer` |
+| `gimp-link-layer-*` | 4 | `gimp-link-layer-new` |
+| File format pairs | 2–5 each | `file-jpeg-export`, `file-png-export`, `file-psd-export`, `file-pdf-export` |
+
+To regenerate the full 1,031-name list:
+
+```python
+pdb = Gimp.get_pdb()
+names = pdb.query_procedures("", "", "", "", "", "", "", "")
+open("/tmp/gimp_pdb_names.txt", "w").write("\n".join(names))
+```

@@ -308,6 +308,50 @@ def gimp_select_polygon(image_id: int, points: list, operation: str = "REPLACE",
 
 
 @mcp.tool()
+def gimp_select_freehand(image_id: int, points: list, operation: str = "REPLACE", feather: float = 0.0, smooth: int = 0) -> str:
+    """Create a freehand/lasso selection from a closed path of points.
+
+    Parameters:
+    - image_id: The ID of the image
+    - points: List of [x, y] pairs, or a flat [x1, y1, x2, y2, ...] list
+    - operation: Selection operation: 'REPLACE', 'ADD', 'SUBTRACT', or 'INTERSECT'
+    - feather: Optional feather radius in pixels
+    - smooth: Number of closed-path smoothing passes (0-5)
+
+    Returns:
+    - JSON object with the selection bounds.
+    """
+    return execute_cmd("select_freehand", {
+        "image_id": image_id,
+        "points": points,
+        "operation": operation,
+        "feather": feather,
+        "smooth": smooth,
+    })
+
+
+@mcp.tool()
+def gimp_select_foreground(image_id: int, layer_id: int, mask_layer_id: int, mode: str = "MATTING") -> str:
+    """Extract a foreground selection using a trimap layer.
+
+    Parameters:
+    - image_id: The ID of the image
+    - layer_id: Source layer to extract from
+    - mask_layer_id: Trimap layer; white=foreground, black=background, gray=uncertain
+    - mode: Extraction mode, currently 'MATTING'
+
+    Returns:
+    - JSON object with the extracted selection bounds.
+    """
+    return execute_cmd("select_foreground", {
+        "image_id": image_id,
+        "layer_id": layer_id,
+        "mask_layer_id": mask_layer_id,
+        "mode": mode,
+    })
+
+
+@mcp.tool()
 def gimp_select_none(image_id: int) -> str:
     """Clear the current selection on an image.
 

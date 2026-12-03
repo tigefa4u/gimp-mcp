@@ -161,6 +161,8 @@ class MCPServer:
             "layer_set_visible": self._cmd_layer_set_visible,
             "layer_set_opacity": self._cmd_layer_set_opacity,
             "select_polygon": self._cmd_select_polygon,
+            "select_freehand": self._cmd_select_freehand,
+            "select_foreground": self._cmd_select_foreground,
             "select_none": self._cmd_select_none,
             "invert_selection": self._cmd_invert_selection,
             "clear_selection": self._cmd_clear_selection,
@@ -436,6 +438,117 @@ class MCPServer:
             "status": "success",
             "result": {
                 "selected": bool(ok),
+                "non_empty": bool(bounds[1]),
+                "bounds": [int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])],
+            },
+        }
+
+    def _parse_points(self, points):
+        if not isinstance(points, (list, tuple)):
+            raise ValueError("points must be a list")
+        if points and all(isinstance(p, (list, tuple)) for p in points):
+            flat = []
+            for point in points:
+                if len(point) != 2:
+                    raise ValueError("each point must be [x, y]")
+                flat.extend((float(point[0]), float(point[1])))
+        else:
+            flat = [float(value) for value in points]
+        if len(flat) < 6 or len(flat) % 2:
+            raise ValueError("at least 3 points are required")
+        return flat
+
+    def _cmd_select_freehand(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            flat = self._parse_points(params.get("points"))
+            smooth = max(0, min(5, int(params.get("smooth", 0))))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid freehand points: {e}"}
+
+        if smooth:
+            points = [(flat[i], flat[i + 1]) for i in range(0, len(flat), 2)]
+            for _ in range(smooth):
+                smoothed = []
+                count = len(points)
+                for i, point in enumerate(points):
+                    nxt = points[(i + 1) % count]
+                    smoothed.append((point[0] * 0.75 + nxt[0] * 0.25, point[1] * 0.75 + nxt[1] * 0.25))
+                    smoothed.append((point[0] * 0.25 + nxt[0] * 0.75, point[1] * 0.25 + nxt[1] * 0.75))
+                points = smoothed
+            flat = [coord for point in points for coord in point]
+
+        operation = params.get("operation", "REPLACE")
+        try:
+            if isinstance(operation, int):
+                op = Gimp.ChannelOps(operation)
+            else:
+                op = getattr(Gimp.ChannelOps, str(operation).upper())
+        except (TypeError, ValueError, AttributeError):
+            return {"status": "error", "message": f"Unknown selection operation: {operation}"}
+
+        try:
+            Gimp.context_set_feather(False)
+            Gimp.context_set_feather_radius(0.0, 0.0)
+            ok = img.select_polygon(op, flat)
+            feather = float(params.get("feather", 0.0))
+            if feather > 0:
+                Gimp.Selection.feather(img, feather)
+            bounds = Gimp.Selection.bounds(img)
+        except Exception as e:
+            return {"status": "error", "message": f"Freehand selection failed: {e}"}
+
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "non_empty": bool(bounds[1]),
+                "bounds": [int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])],
+                "points": len(flat) // 2,
+                "smooth": smooth,
+            },
+        }
+
+    def _cmd_select_foreground(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer_id = params.get("layer_id")
+        mask_id = params.get("mask_layer_id")
+        if layer_id is None or mask_id is None:
+            return {"status": "error", "message": "Missing 'layer_id' or 'mask_layer_id'"}
+
+        layer = Gimp.Item.get_by_id(int(layer_id))
+        mask = Gimp.Item.get_by_id(int(mask_id))
+        if not layer or not mask:
+            return {"status": "error", "message": "Source layer or trimap not found"}
+        for name, item in (("layer", layer), ("mask_layer", mask)):
+            item_img = item.get_image()
+            if not item_img or item_img.get_id() != img.get_id():
+                return {"status": "error", "message": f"{name} does not belong to image {img.get_id()}"}
+        if not hasattr(layer, "foreground_extract"):
+            return {"status": "error", "message": "Source layer is not a drawable"}
+
+        mode_name = str(params.get("mode", "MATTING")).upper()
+        try:
+            mode = getattr(Gimp.ForegroundExtractMode, mode_name)
+        except AttributeError:
+            return {"status": "error", "message": f"Unknown foreground extract mode: {mode_name}"}
+
+        try:
+            ok = layer.foreground_extract(mode, mask)
+            bounds = Gimp.Selection.bounds(img)
+        except Exception as e:
+            return {"status": "error", "message": f"Foreground extraction failed: {e}"}
+
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "extracted": bool(ok),
                 "non_empty": bool(bounds[1]),
                 "bounds": [int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])],
             },

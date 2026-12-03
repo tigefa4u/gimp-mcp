@@ -141,6 +141,8 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_layer_opacity` | Adjust opacity (0.0 - 100.0) of a layer |
 | `gimp_remove_layer` | Delete a layer from an image |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
+| `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
+| `gimp_select_foreground` | Extract a foreground selection from a trimap layer |
 | `gimp_select_none` | Clear the current selection |
 | `gimp_invert_selection` | Invert the current selection |
 | `gimp_clear_selection` | Clear pixels inside the selection on a layer |

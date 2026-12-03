@@ -308,6 +308,100 @@ def gimp_select_polygon(image_id: int, points: list, operation: str = "REPLACE",
 
 
 @mcp.tool()
+def gimp_select_none(image_id: int) -> str:
+    """Clear the current selection on an image.
+
+    Parameters:
+    - image_id: The ID of the image
+
+    Returns:
+    - JSON object confirming the selection was cleared.
+    """
+    return execute_cmd("select_none", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_invert_selection(image_id: int) -> str:
+    """Invert the current selection on an image.
+
+    Parameters:
+    - image_id: The ID of the image
+
+    Returns:
+    - JSON object with the inverted selection bounds.
+    """
+    return execute_cmd("invert_selection", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_clear_selection(image_id: int, layer_id: int) -> str:
+    """Clear the pixels inside the current selection of a layer.
+
+    Parameters:
+    - image_id: The ID of the image
+    - layer_id: The ID of the layer to clear
+
+    Returns:
+    - JSON object confirming the selected pixels were cleared.
+    """
+    return execute_cmd("clear_selection", {"image_id": image_id, "layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_crop_to_selection(image_id: int) -> str:
+    """Crop an image to its current selection bounds.
+
+    Parameters:
+    - image_id: The ID of the image
+
+    Returns:
+    - JSON object with the new image dimensions and crop origin.
+    """
+    return execute_cmd("crop_to_selection", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_autocrop(image_id: int, layer_id: Optional[int] = None, margin: int = 0) -> str:
+    """Crop an image to the visible pixels of a layer.
+
+    Parameters:
+    - image_id: The ID of the image
+    - layer_id: Layer whose alpha bounds define the crop (defaults to the top layer)
+    - margin: Extra pixels to keep around the visible bounds
+
+    Returns:
+    - JSON object with the new image dimensions and crop origin.
+    """
+    params = {"image_id": image_id, "margin": margin}
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    return execute_cmd("autocrop", params)
+
+
+@mcp.tool()
+def gimp_resize_canvas(image_id: int, width: int, height: int, offset_x: int = 0, offset_y: int = 0) -> str:
+    """Resize an image's canvas, moving its layers by the given offsets.
+
+    Parameters:
+    - image_id: The ID of the image
+    - width: New canvas width
+    - height: New canvas height
+    - offset_x: Horizontal offset applied to the layers
+    - offset_y: Vertical offset applied to the layers
+
+    Returns:
+    - JSON object with the new canvas dimensions.
+    """
+    return execute_cmd("resize_canvas", {
+        "image_id": image_id,
+        "width": width,
+        "height": height,
+        "offset_x": offset_x,
+        "offset_y": offset_y,
+    })
+
+
+@mcp.tool()
 def gimp_open_file(file_path: str) -> str:
     """Open an image file from disk into GIMP.
 

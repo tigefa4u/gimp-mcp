@@ -161,6 +161,12 @@ class MCPServer:
             "layer_set_visible": self._cmd_layer_set_visible,
             "layer_set_opacity": self._cmd_layer_set_opacity,
             "select_polygon": self._cmd_select_polygon,
+            "select_none": self._cmd_select_none,
+            "invert_selection": self._cmd_invert_selection,
+            "clear_selection": self._cmd_clear_selection,
+            "crop_to_selection": self._cmd_crop_to_selection,
+            "autocrop": self._cmd_autocrop,
+            "resize_canvas": self._cmd_resize_canvas,
             "file_load": self._cmd_file_load,
             "file_save": self._cmd_file_save,
             "apply_filter": self._cmd_apply_filter,
@@ -432,6 +438,154 @@ class MCPServer:
                 "selected": bool(ok),
                 "non_empty": bool(bounds[1]),
                 "bounds": [int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])],
+            },
+        }
+
+    def _resolve_image(self, params):
+        image_id = params.get("image_id")
+        if image_id is None:
+            return None, {"status": "error", "message": "Missing 'image_id'"}
+        img = Gimp.Image.get_by_id(int(image_id))
+        if not img:
+            return None, {"status": "error", "message": f"Image {image_id} not found"}
+        return img, None
+
+    def _selection_bounds(self, img):
+        bounds = Gimp.Selection.bounds(img)
+        return bool(bounds[1]), int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])
+
+    def _cmd_select_none(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = Gimp.Selection.none(img)
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"cleared": bool(ok)}}
+
+    def _cmd_invert_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = Gimp.Selection.invert(img)
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "inverted": bool(ok),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_clear_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer_id = params.get("layer_id")
+        if layer_id is None:
+            return {"status": "error", "message": "Missing 'layer_id'"}
+        layer = Gimp.Item.get_by_id(int(layer_id))
+        if not layer:
+            return {"status": "error", "message": f"Layer {layer_id} not found"}
+        layer_img = layer.get_image()
+        if not layer_img or layer_img.get_id() != img.get_id():
+            return {"status": "error", "message": f"Layer {layer_id} does not belong to image {img.get_id()}"}
+        if Gimp.Selection.is_empty(img):
+            return {"status": "error", "message": "No active selection"}
+        layer.edit_clear()
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"cleared": True}}
+
+    def _cmd_crop_to_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        if not non_empty:
+            return {"status": "error", "message": "Selection is empty"}
+        width, height = x2 - x1, y2 - y1
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "Selection has no area"}
+        ok = img.crop(width, height, x1, y1)
+        Gimp.Selection.none(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"cropped": bool(ok), "width": width, "height": height, "x": x1, "y": y1},
+        }
+
+    def _cmd_autocrop(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer_id = params.get("layer_id")
+        if layer_id is None:
+            layers = img.get_layers()
+            if not layers:
+                return {"status": "error", "message": "Image has no layers"}
+            layer = layers[0]
+        else:
+            layer = Gimp.Item.get_by_id(int(layer_id))
+            if not layer:
+                return {"status": "error", "message": f"Layer {layer_id} not found"}
+            layer_img = layer.get_image()
+            if not layer_img or layer_img.get_id() != img.get_id():
+                return {"status": "error", "message": f"Layer {layer_id} does not belong to image {img.get_id()}"}
+
+        try:
+            margin = max(0, int(params.get("margin", 0)))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "margin must be an integer"}
+
+        img.select_item(Gimp.ChannelOps.REPLACE, layer)
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        if not non_empty:
+            Gimp.Selection.none(img)
+            return {"status": "error", "message": "Layer has no visible pixels"}
+        x1 = max(0, x1 - margin)
+        y1 = max(0, y1 - margin)
+        x2 = min(img.get_width(), x2 + margin)
+        y2 = min(img.get_height(), y2 + margin)
+        width, height = x2 - x1, y2 - y1
+        ok = img.crop(width, height, x1, y1)
+        Gimp.Selection.none(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "cropped": bool(ok),
+                "width": width,
+                "height": height,
+                "x": x1,
+                "y": y1,
+                "margin": margin,
+            },
+        }
+
+    def _cmd_resize_canvas(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            width = int(params["width"])
+            height = int(params["height"])
+            offset_x = int(params.get("offset_x", 0))
+            offset_y = int(params.get("offset_y", 0))
+        except (KeyError, TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+        ok = img.resize(width, height, offset_x, offset_y)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "resized": bool(ok),
+                "width": width,
+                "height": height,
+                "offset_x": offset_x,
+                "offset_y": offset_y,
             },
         }
 

@@ -213,6 +213,13 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_save_xcf` | Save a layered XCF (records it as the native file) |
 | `gimp_get_image_file` | Native and exported file paths with existence checks |
 | `gimp_get_image_metadata` / `gimp_set_image_comment` | Metadata summary; set the image comment |
+| `gimp_list_filters` | Layers' non-destructive GEGL filters |
+| `gimp_list_filter_operations` | Available GEGL operations (filterable) |
+| `gimp_get_filter_options` | A filter's properties with types and defaults |
+| `gimp_add_filter` | Attach a non-destructive filter with properties |
+| `gimp_remove_filter` / `gimp_set_filter_visibility` | Remove or bypass a filter |
+| `gimp_set_filter_properties` | Change an attached filter's settings |
+| `gimp_merge_filters` | Bake the whole filter stack |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

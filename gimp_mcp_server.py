@@ -265,6 +265,14 @@ class MCPServer:
             "image_file_get": self._cmd_get_image_file,
             "image_metadata_get": self._cmd_get_image_metadata,
             "image_comment_set": self._cmd_set_image_comment,
+            "list_filters": self._cmd_list_filters,
+            "list_filter_operations": self._cmd_list_filter_operations,
+            "filter_options": self._cmd_get_filter_options,
+            "filter_add": self._cmd_add_filter,
+            "filter_remove": self._cmd_remove_filter,
+            "filter_set_visible": self._cmd_set_filter_visibility,
+            "filter_set_properties": self._cmd_set_filter_properties,
+            "filter_merge": self._cmd_merge_filters,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -2713,6 +2721,206 @@ class MCPServer:
                 return list(value)
             except TypeError:
                 return [value]
+
+    # GEGL filter chains (non-destructive) ------------------------------------
+
+    def _filter_info(self, drawable_filter):
+        return {
+            "filter_id": drawable_filter.get_id(),
+            "name": drawable_filter.get_name(),
+            "operation": drawable_filter.get_operation_name(),
+            "visible": drawable_filter.get_visible(),
+            "opacity": drawable_filter.get_opacity(),
+            "blend_mode": self._enum_name(drawable_filter.get_blend_mode())
+            if hasattr(drawable_filter, "get_blend_mode") else None,
+        }
+
+    def _filter_of_layer(self, layer, filter_id):
+        if filter_id is None:
+            return None, {"status": "error", "message": "Missing 'filter_id'"}
+        try:
+            target = int(filter_id)
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": "filter_id must be an integer"}
+        for drawable_filter in layer.get_filters():
+            if drawable_filter.get_id() == target:
+                return drawable_filter, None
+        return None, {"status": "error", "message": f"Filter {target} not found on layer {layer.get_id()}"}
+
+    def _cmd_list_filters(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        filters = [self._filter_info(f) for f in layer.get_filters()]
+        return {"status": "success", "result": filters, "count": len(filters)}
+
+    def _cmd_list_filter_operations(self, params):
+        try:
+            res = self._pdb_run("gimp-drawable-filter-operation-get-available")
+            names = res.index(1) or []
+        except Exception as e:
+            return {"status": "error", "message": f"Could not list filter operations: {e}"}
+        names = sorted(str(name) for name in names)
+        needle = str(params.get("filter", "") or "").lower()
+        if needle:
+            names = [name for name in names if needle in name.lower()]
+        return {"status": "success", "result": {"operations": names[:200], "count": len(names)}}
+
+    def _cmd_get_filter_options(self, params):
+        operation = params.get("filter_name") or params.get("operation")
+        if not operation:
+            return {"status": "error", "message": "Missing 'filter_name'"}
+        operation = str(operation)
+        probe = Gimp.Image.new(1, 1, Gimp.ImageBaseType.RGB)
+        layer = Gimp.Layer.new(probe, "probe", 1, 1, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
+        probe.insert_layer(layer, None, 0)
+        try:
+            drawable_filter = Gimp.DrawableFilter.new(layer, operation, "probe")
+        except Exception as e:
+            try:
+                probe.delete()
+            except Exception:
+                pass
+            return {"status": "error", "message": f"Unknown filter operation {operation!r}: {e}"}
+        try:
+            config = drawable_filter.get_config()
+            options = []
+            for spec in config.list_properties():
+                try:
+                    default = self._serialize_val(config.get_property(spec.name))
+                except Exception:
+                    default = None
+                options.append({
+                    "name": spec.name,
+                    "type": spec.value_type.name,
+                    "blurb": spec.get_blurb() or "",
+                    "default": default,
+                })
+        finally:
+            try:
+                drawable_filter.delete()
+                probe.delete()
+            except Exception:
+                pass
+        return {
+            "status": "success",
+            "result": {"operation": operation, "options": options, "count": len(options)},
+        }
+
+    def _cmd_add_filter(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        operation = params.get("filter_name") or params.get("operation")
+        if not operation:
+            return {"status": "error", "message": "Missing 'filter_name'"}
+        name = str(params.get("name", str(operation).split(":")[-1]))
+        properties = params.get("properties") or {}
+        if not isinstance(properties, dict):
+            return {"status": "error", "message": "'properties' must be an object"}
+        try:
+            drawable_filter = Gimp.DrawableFilter.new(layer, str(operation), name)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not create filter {operation!r}: {e}"}
+        config = drawable_filter.get_config()
+        supported = [spec.name for spec in config.list_properties()]
+        applied = {}
+        for key, value in properties.items():
+            spec = config.find_property(key)
+            if spec is None:
+                try:
+                    drawable_filter.delete()
+                except Exception:
+                    pass
+                return {
+                    "status": "error",
+                    "message": f"Unknown {operation} property {key!r}; supported: {', '.join(supported)}",
+                }
+            try:
+                config.set_property(key, self._convert_arg(value, spec.value_type.name))
+            except Exception as e:
+                try:
+                    drawable_filter.delete()
+                except Exception:
+                    pass
+                return {"status": "error", "message": f"Invalid value for {key}: {e}"}
+            applied[key] = value
+        try:
+            layer.append_filter(drawable_filter)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not attach the filter: {e}"}
+        Gimp.displays_flush()
+        result = self._filter_info(drawable_filter)
+        result["properties"] = applied
+        return {"status": "success", "result": result}
+
+    def _cmd_remove_filter(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        drawable_filter, err = self._filter_of_layer(layer, params.get("filter_id"))
+        if err:
+            return err
+        drawable_filter.delete()
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"removed": True, "filter_id": params.get("filter_id"),
+                       "remaining": len(layer.get_filters())},
+        }
+
+    def _cmd_set_filter_visibility(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        drawable_filter, err = self._filter_of_layer(layer, params.get("filter_id"))
+        if err:
+            return err
+        if "visible" not in params:
+            return {"status": "error", "message": "Missing 'visible'"}
+        drawable_filter.set_visible(bool(params["visible"]))
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._filter_info(drawable_filter)}
+
+    def _cmd_set_filter_properties(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        drawable_filter, err = self._filter_of_layer(layer, params.get("filter_id"))
+        if err:
+            return err
+        properties = params.get("properties") or {}
+        if not isinstance(properties, dict) or not properties:
+            return {"status": "error", "message": "'properties' must be a non-empty object"}
+        config = drawable_filter.get_config()
+        supported = [spec.name for spec in config.list_properties()]
+        for key, value in properties.items():
+            spec = config.find_property(key)
+            if spec is None:
+                return {
+                    "status": "error",
+                    "message": f"Unknown property {key!r}; supported: {', '.join(supported)}",
+                }
+            try:
+                config.set_property(key, self._convert_arg(value, spec.value_type.name))
+            except Exception as e:
+                return {"status": "error", "message": f"Invalid value for {key}: {e}"}
+        Gimp.displays_flush()
+        result = self._filter_info(drawable_filter)
+        result["properties"] = properties
+        return {"status": "success", "result": result}
+
+    def _cmd_merge_filters(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        count = len(layer.get_filters())
+        ok = layer.merge_filters()
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"merged": bool(ok), "filters": count, "remaining": len(layer.get_filters())},
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

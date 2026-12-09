@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **138 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **146 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -37,6 +37,8 @@ undo_group_start, undo_group_end, undo_enable,
 selected_layers_get, selected_layers_set,
 list_load_formats, load_layer, load_layers, save_xcf,
 image_file_get, image_metadata_get, image_comment_set,
+list_filters, list_filter_operations, filter_options, filter_add,
+filter_remove, filter_set_visible, filter_set_properties, filter_merge,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -117,7 +119,8 @@ first-class tools.
 - [x] Invert, brightness/contrast, colorize, desaturate, posterize, threshold
 - [ ] Levels, curves, hue/saturation, color balance, equalize, shadows/highlights
 - [ ] Get/set pixel, histogram, thumbnail data
-- [ ] GEGL filter chain management: list, remove, merge, visible, opacity, config, operation details
+- [x] GEGL filter chain: list, list operations, config options, add, remove, visibility, properties, merge (`gimp_list_filters`, `gimp_list_filter_operations`, `gimp_get_filter_options`, `gimp_add_filter`, `gimp_remove_filter`, `gimp_set_filter_visibility`, `gimp_set_filter_properties`, `gimp_merge_filters`)
+- [ ] Filter opacity and blend mode (read-only in GIMP 3.2; the GI setters silently no-op)
 - [ ] Drawable shadow buffer operations
 - [ ] Paint tools: brush, pencil, eraser, airbrush, ink, mypaint brush, clone, heal, smudge, dodge/burn, blur/sharp
 - [ ] Read/write/edit selection masks and channels as drawables
@@ -202,8 +205,6 @@ first-class tools.
 - [x] Set an image comment (`gimp_set_image_comment`; clearing is impossible in 3.2)
 - [ ] Edit EXIF/XMP values and preserve them on export
 - [ ] Raw loaders and thumbnails
-
-- [x] Loader discovery (`gimp_list_load_formats`)
 - [ ] MIME-type mapping per format
 
 ### 10. Guides, grids, sample points
@@ -238,7 +239,7 @@ first-class tools.
 - [ ] Vector layer fill/stroke/path editing
 - [ ] Link layer file/MIME handling
 - [ ] Floating selection workflows
-- [ ] Non-destructive filter stack management
+- [x] Non-destructive filter stack management (add/bypass/edit/merge without baking)
 - [ ] Layer masks as editable channels
 - [ ] Color-managed export and soft proofing
 - [ ] Multi-page/multi-layer document workflows
@@ -258,7 +259,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 239 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 257 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -300,12 +301,15 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp_set_image_comment` cannot clear a comment: `clear_comment()` is a no-op on the image and `set_comment("")` writes an XMP `lang="x-default"` stub, so empty comments are rejected.
 - `gimp_export_image` (format procedures) does not update the image's file/exported paths; `gimp_save_image` (Gimp.file_save) sets both, and `gimp_get_image_file` reports them.
 - `Gimp.MetadataColorspace` exposes `.name` but no `.value_nick`; enum formatting falls back to `.name`.
+- `Gimp.Drawable.get_pixel()` reads the **unfiltered** drawable: GEGL filter stacks only affect the visible projection, so verify them by exporting (PNG) rather than sampling the drawable.
+- Filter opacity and blend mode are read-only in GIMP 3.2: `gimp-drawable-filter-set-opacity` does not exist and `DrawableFilter.set_opacity()` leaves the value at 1.0, so no opacity tool is exposed.
+- `gimp_get_filter_options` probes a temporary 1x1 image to read a filter's config defaults, because a `GimpDrawableFilterConfig` can only be created for an attached drawable.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: stroke transforms, palette entries, text details, filters.
+2. **P1**: stroke transforms, palette entries, text details.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

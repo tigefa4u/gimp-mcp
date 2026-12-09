@@ -1630,6 +1630,61 @@ def gimp_set_image_comment(image_id: int, comment: str = "") -> str:
     return execute_cmd("image_comment_set", {"image_id": image_id, "comment": comment})
 
 
+@mcp.tool()
+def gimp_list_filters(layer_id: int) -> str:
+    """List a layer's non-destructive GEGL filters with visibility and opacity."""
+    return execute_cmd("list_filters", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_list_filter_operations(filter: str = "") -> str:
+    """List available GEGL filter operations (e.g. filter="blur")."""
+    return execute_cmd("list_filter_operations", {"filter": filter})
+
+
+@mcp.tool()
+def gimp_get_filter_options(filter_name: str) -> str:
+    """Report a filter's configurable properties with types and defaults."""
+    return execute_cmd("filter_options", {"filter_name": filter_name})
+
+
+@mcp.tool()
+def gimp_add_filter(layer_id: int, filter_name: str, properties: dict = {}, name: Optional[str] = None) -> str:
+    """Attach a non-destructive GEGL filter to a layer.
+    filter_name: an operation such as "gegl:gaussian-blur" (see gimp_list_filter_operations).
+    properties: filter config values, e.g. {"std-dev-x": 6.0}.
+    """
+    params = {"layer_id": layer_id, "filter_name": filter_name, "properties": properties}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("filter_add", params)
+
+
+@mcp.tool()
+def gimp_remove_filter(layer_id: int, filter_id: int) -> str:
+    """Remove a filter from a layer's stack."""
+    return execute_cmd("filter_remove", {"layer_id": layer_id, "filter_id": filter_id})
+
+
+@mcp.tool()
+def gimp_set_filter_visibility(layer_id: int, filter_id: int, visible: bool = True) -> str:
+    """Enable or bypass a single filter."""
+    return execute_cmd("filter_set_visible", {"layer_id": layer_id, "filter_id": filter_id, "visible": visible})
+
+
+@mcp.tool()
+def gimp_set_filter_properties(layer_id: int, filter_id: int, properties: dict = {}) -> str:
+    """Change an attached filter's properties."""
+    return execute_cmd("filter_set_properties", {"layer_id": layer_id, "filter_id": filter_id,
+                                                 "properties": properties})
+
+
+@mcp.tool()
+def gimp_merge_filters(layer_id: int) -> str:
+    """Apply (bake) every filter on a layer and empty its stack."""
+    return execute_cmd("filter_merge", {"layer_id": layer_id})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

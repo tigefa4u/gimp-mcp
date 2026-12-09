@@ -835,6 +835,84 @@ def test_files_metadata(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_filters(bridge, workdir):
+    section("GEGL filter chain")
+    operations = bridge.ok("list_filter_operations", filter="blur")
+    check("filter operations listed", operations["count"] > 0, str(operations["count"]))
+    check("gaussian blur available",
+          any("gaussian-blur" in name for name in operations["operations"]), str(operations["operations"][:3]))
+
+    options = bridge.ok("filter_options", filter_name="gegl:gaussian-blur")
+    names = {option["name"]: option for option in options["options"]}
+    check("filter options introspected", "std-dev-x" in names and names["std-dev-x"]["type"] == "gdouble",
+          f"{options['count']} options")
+    check("unknown filter refused", "Unknown filter operation" in bridge.err(
+        "filter_options", filter_name="gegl:not-a-filter"))
+
+    own = bridge.ok("image_new", width=40, height=40, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        bridge.ok("select_rectangle", image_id=image_id, x=10, y=10, width=20, height=20)
+        bridge.ok("fill", layer_id=layer_id, color="#000000")
+        bridge.ok("select_none", image_id=image_id)
+
+        def pixel():
+            return bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
+                             args={"drawable": layer_id, "x-coord": 8, "y-coord": 20})[0]
+
+        def projected():
+            """Sample the visible projection: get_pixel reads the unfiltered drawable."""
+            if Image is None:
+                return None
+            path = os.path.join(workdir, "filter-probe.png")
+            bridge.ok("export_image", image_id=image_id, path=path)
+            with Image.open(path) as shot:
+                return shot.convert("RGB").getpixel((8, 20))[0] / 255.0
+
+        check("edge is white in the drawable", pixel() > 0.9, str(round(pixel(), 3)))
+
+        added = bridge.ok("filter_add", layer_id=layer_id, filter_name="gegl:gaussian-blur",
+                          properties={"std-dev-x": 6.0, "std-dev-y": 6.0})
+        check("filter attached", added["operation"] == "gegl:gaussian-blur" and added["visible"] is True, str(added))
+        check("filter properties applied", added["properties"] == {"std-dev-x": 6.0, "std-dev-y": 6.0}, str(added))
+        blurred = projected()
+        if blurred is None:
+            skip("blur reaches outside the edge", "Pillow is not installed")
+        else:
+            check("blur reaches outside the edge", 0.05 < blurred < 0.95, str(round(blurred, 3)))
+        check("get_pixel still reads the unfiltered drawable", pixel() > 0.9, str(round(pixel(), 3)))
+
+        listed = bridge.ok("list_filters", layer_id=layer_id)
+        check("filter listed", len(listed) == 1 and listed[0]["filter_id"] == added["filter_id"],
+              str([f["name"] for f in listed]))
+
+        bridge.ok("filter_set_visible", layer_id=layer_id, filter_id=added["filter_id"], visible=False)
+        bypassed = projected()
+        if bypassed is not None:
+            check("bypassing the filter restores the edge", bypassed > 0.9, str(round(bypassed, 3)))
+        bridge.ok("filter_set_visible", layer_id=layer_id, filter_id=added["filter_id"], visible=True)
+
+        stronger = bridge.ok("filter_set_properties", layer_id=layer_id, filter_id=added["filter_id"],
+                             properties={"std-dev-x": 12.0})
+        check("properties updated", stronger["properties"] == {"std-dev-x": 12.0}, str(stronger["properties"]))
+        check("unknown filter property refused", "Unknown property" in bridge.err(
+            "filter_set_properties", layer_id=layer_id, filter_id=added["filter_id"], properties={"nope": 1}))
+        check("bad filter property value refused", "Unknown gegl:gaussian-blur property" in bridge.err(
+            "filter_add", layer_id=layer_id, filter_name="gegl:gaussian-blur", properties={"bogus": 1}))
+
+        merged = bridge.ok("filter_merge", layer_id=layer_id)
+        check("filters merged away", merged["merged"] is True and merged["remaining"] == 0, str(merged))
+        check("merge bakes the blur", 0.05 < pixel() < 0.95, str(round(pixel(), 3)))
+
+        second = bridge.ok("filter_add", layer_id=layer_id, filter_name="gegl:gaussian-blur")
+        removed = bridge.ok("filter_remove", layer_id=layer_id, filter_id=second["filter_id"])
+        check("filter removed", removed["removed"] is True and removed["remaining"] == 0, str(removed))
+        check("unknown filter id refused", "not found" in bridge.err(
+            "filter_remove", layer_id=layer_id, filter_id=999999))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -946,6 +1024,7 @@ def main():
         test_context(bridge)
         test_image_lifecycle(bridge, workdir)
         test_files_metadata(bridge, workdir)
+        test_filters(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

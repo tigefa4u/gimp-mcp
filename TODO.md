@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **71 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **81 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -19,6 +19,8 @@ layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
 layer_add_alpha, layer_remove_alpha,
 text_layer_new, text_set, text_set_font, text_set_color,
 text_set_justification, text_info, list_fonts,
+get_colors, set_colors, swap_colors, reset_colors,
+invert, desaturate, brightness_contrast, colorize, posterize, threshold,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -92,7 +94,8 @@ first-class tools.
 - [x] Stroke selection (`gimp-drawable-edit-stroke-selection`)
 - [ ] Stroke item, bucket fill, and gradient fill
 - [ ] Edit copy/cut/paste, named buffers, paste as new image/layer
-- [ ] Brightness/contrast, levels, curves, hue/saturation, color balance, colorize, desaturate, equalize, posterize, threshold, shadows/highlights
+- [x] Invert, brightness/contrast, colorize, desaturate, posterize, threshold
+- [ ] Levels, curves, hue/saturation, color balance, equalize, shadows/highlights
 - [ ] Get/set pixel, histogram, thumbnail data
 - [ ] GEGL filter chain management: list, remove, merge, visible, opacity, config, operation details
 - [ ] Drawable shadow buffer operations
@@ -146,7 +149,8 @@ first-class tools.
 
 ### 8. Context, tools, and resources
 
-- [ ] Foreground/background color get/set, swap, default colors, palette
+- [x] Foreground/background color get/set, swap, and default colors (`gimp_get_colors`, `gimp_set_colors`, `gimp_swap_colors`, `gimp_reset_colors`)
+- [ ] Palette resource get/set
 - [ ] Brush, pattern, gradient, palette, font, dynamics, mypaint brush, ink
 - [ ] Sample threshold/criterion/merged/transparent
 - [ ] Interpolation and transform direction
@@ -221,7 +225,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 82 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 108 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -254,7 +258,7 @@ These are not GIMP features, but they block reliable coverage.
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: paths, channels, color operations, file load options, context/resource handling, guides/grids.
+2. **P1**: paths, channels, file load options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

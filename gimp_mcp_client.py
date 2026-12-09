@@ -1053,6 +1053,87 @@ def gimp_list_fonts(filter: Optional[str] = None) -> str:
     return execute_cmd("list_fonts", params)
 
 
+@mcp.tool()
+def gimp_get_colors() -> str:
+    """Return the context foreground and background colors as linear RGBA lists."""
+    return execute_cmd("get_colors")
+
+
+@mcp.tool()
+def gimp_set_colors(foreground: Any = None, background: Any = None) -> str:
+    """Set the context foreground and/or background color (name, '#rrggbb', or [r, g, b(, a)])."""
+    params = {}
+    if foreground is not None:
+        params["foreground"] = foreground
+    if background is not None:
+        params["background"] = background
+    return execute_cmd("set_colors", params)
+
+
+@mcp.tool()
+def gimp_swap_colors() -> str:
+    """Swap the context foreground and background colors."""
+    return execute_cmd("swap_colors")
+
+
+@mcp.tool()
+def gimp_reset_colors() -> str:
+    """Reset the context colors to GIMP's defaults (black/white)."""
+    return execute_cmd("reset_colors")
+
+
+@mcp.tool()
+def gimp_invert(layer_id: int, linear: bool = False) -> str:
+    """Invert a layer. linear=True inverts in linear light instead of sRGB values."""
+    return execute_cmd("invert", {"layer_id": layer_id, "linear": linear})
+
+
+@mcp.tool()
+def gimp_desaturate(layer_id: int, mode: str = "LUMINANCE") -> str:
+    """Desaturate a layer. mode: LUMINANCE, LUMA, LIGHTNESS, AVERAGE, or VALUE."""
+    return execute_cmd("desaturate", {"layer_id": layer_id, "mode": mode})
+
+
+@mcp.tool()
+def gimp_brightness_contrast(layer_id: int, brightness: float = 0.0, contrast: float = 0.0) -> str:
+    """Adjust brightness and contrast, each between -1.0 and 1.0."""
+    return execute_cmd("brightness_contrast", {
+        "layer_id": layer_id,
+        "brightness": brightness,
+        "contrast": contrast,
+    })
+
+
+@mcp.tool()
+def gimp_colorize(layer_id: int, hue: float = 0.0, saturation: float = 0.0, lightness: float = 0.0) -> str:
+    """Colorize a layer: hue 0-360, saturation and lightness -100..100."""
+    return execute_cmd("colorize", {
+        "layer_id": layer_id,
+        "hue": hue,
+        "saturation": saturation,
+        "lightness": lightness,
+    })
+
+
+@mcp.tool()
+def gimp_posterize(layer_id: int, levels: int = 4) -> str:
+    """Reduce a layer to a number of tonal levels (2-256)."""
+    return execute_cmd("posterize", {"layer_id": layer_id, "levels": levels})
+
+
+@mcp.tool()
+def gimp_threshold(layer_id: int, low: float = 0.5, high: float = 1.0, channel: str = "VALUE") -> str:
+    """Threshold a layer: values between low and high become white, the rest black (0.0-1.0).
+    channel: VALUE, LUMINANCE, RED, GREEN, BLUE, or ALPHA.
+    """
+    return execute_cmd("threshold", {
+        "layer_id": layer_id,
+        "low": low,
+        "high": high,
+        "channel": channel,
+    })
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

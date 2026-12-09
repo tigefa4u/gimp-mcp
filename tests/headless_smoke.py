@@ -348,6 +348,85 @@ def test_text(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_color(bridge):
+    section("context colours and colour operations")
+    bridge.ok("set_colors", foreground="#FF0000", background="#0000FF")
+    colors = bridge.ok("get_colors")
+    check("set_colors updates the foreground", colors["foreground"][0] > 0.99 and colors["foreground"][2] < 0.01,
+          str([round(v, 3) for v in colors["foreground"]]))
+    check("set_colors updates the background", colors["background"][2] > 0.99,
+          str([round(v, 3) for v in colors["background"]]))
+    swapped = bridge.ok("swap_colors")
+    check("swap_colors exchanges them", swapped["foreground"][2] > 0.99 and swapped["background"][0] > 0.99,
+          str(swapped["foreground"]))
+    reset = bridge.ok("reset_colors")
+    check("reset_colors restores defaults", reset["foreground"][0] < 0.01 and reset["background"][0] > 0.99,
+          str(reset))
+    check("set_colors needs a colour", "Provide 'foreground'" in bridge.err("set_colors"))
+
+    own = bridge.ok("image_new", width=32, height=32, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+
+    def paint(color):
+        bridge.ok("fill", layer_id=layer_id, color=color)
+
+    def pixel():
+        return bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
+                         args={"drawable": layer_id, "x": 16, "y": 16})
+
+    try:
+        paint("#303030")
+        check("base pixel is dark grey", 0.02 < pixel()[0] < 0.04, str(pixel()))
+        check("invert applied", bridge.ok("invert", layer_id=layer_id)["applied"] is True)
+        check("invert lightens a dark grey", pixel()[0] > 0.5, str(pixel()))
+
+        paint("#FF0000")
+        check("desaturate applied", bridge.ok("desaturate", layer_id=layer_id)["applied"] is True)
+        grey = pixel()
+        check("desaturate equalises the channels", max(grey[:3]) - min(grey[:3]) < 0.005,
+              str([round(v, 3) for v in grey[:3]]))
+
+        paint("#404040")
+        before = pixel()[0]
+        check("brightness applied", bridge.ok("brightness_contrast", layer_id=layer_id,
+                                              brightness=0.5)["applied"] is True)
+        check("brightness raises the value", pixel()[0] > before + 0.1, f"{before:.3f} -> {pixel()[0]:.3f}")
+
+        paint("#808080")
+        check("colorize applied", bridge.ok("colorize", layer_id=layer_id, hue=210, saturation=60,
+                                            lightness=0)["applied"] is True)
+        tinted = pixel()
+        check("colorize tints blue", tinted[2] > tinted[0], str([round(v, 3) for v in tinted[:3]]))
+
+        paint("#808080")
+        check("posterize applied", bridge.ok("posterize", layer_id=layer_id, levels=2)["applied"] is True)
+        check("posterize 2 pushes grey to white", pixel()[0] > 0.99, str(pixel()))
+
+        paint("#808080")
+        check("threshold applied", bridge.ok("threshold", layer_id=layer_id, low=0.2, high=0.8)["applied"] is True)
+        check("threshold inside the range is white", pixel()[0] > 0.99, str(pixel()))
+        paint("#808080")
+        check("threshold outside the range is black",
+              bridge.ok("threshold", layer_id=layer_id, low=0.9, high=1.0)["applied"] is True
+              and pixel()[0] < 0.01, str(pixel()))
+
+        check("unknown desaturate mode refused", "Unknown desaturate mode" in bridge.err(
+            "desaturate", layer_id=layer_id, mode="SEPIA"))
+        check("brightness range enforced", "between -1.0 and 1.0" in bridge.err(
+            "brightness_contrast", layer_id=layer_id, brightness=2.0))
+        check("posterize range enforced", "between 2 and 256" in bridge.err(
+            "posterize", layer_id=layer_id, levels=1))
+        check("colorize hue range enforced", "between 0 and 360" in bridge.err(
+            "colorize", layer_id=layer_id, hue=400))
+        check("threshold order enforced", "must not exceed" in bridge.err(
+            "threshold", layer_id=layer_id, low=0.8, high=0.2))
+        check("unknown threshold channel refused", "Unknown channel" in bridge.err(
+            "threshold", layer_id=layer_id, channel="SEPIA"))
+        check("colour ops reject unknown layers", "not found" in bridge.err("invert", layer_id=999999))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -452,6 +531,7 @@ def main():
         image_id = test_drawables(bridge, workdir)
         test_image_transforms(bridge)
         test_text(bridge, workdir)
+        test_color(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -197,6 +197,16 @@ class MCPServer:
             "text_set_justification": self._cmd_text_set_justification,
             "text_info": self._cmd_text_info,
             "list_fonts": self._cmd_list_fonts,
+            "get_colors": self._cmd_get_colors,
+            "set_colors": self._cmd_set_colors,
+            "swap_colors": self._cmd_swap_colors,
+            "reset_colors": self._cmd_reset_colors,
+            "invert": self._cmd_invert,
+            "desaturate": self._cmd_desaturate,
+            "brightness_contrast": self._cmd_brightness_contrast,
+            "colorize": self._cmd_colorize,
+            "posterize": self._cmd_posterize,
+            "threshold": self._cmd_threshold,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -1035,6 +1045,136 @@ class MCPServer:
             "status": "success",
             "result": {"fonts": names[:500], "count": len(names), "filter": pattern},
         }
+
+    # Colours -----------------------------------------------------------------
+
+    def _context_colors(self):
+        foreground = Gimp.context_get_foreground().get_rgba()
+        background = Gimp.context_get_background().get_rgba()
+        return {
+            "foreground": [foreground.red, foreground.green, foreground.blue, foreground.alpha],
+            "background": [background.red, background.green, background.blue, background.alpha],
+        }
+
+    def _cmd_get_colors(self, params):
+        return {"status": "success", "result": self._context_colors()}
+
+    def _cmd_set_colors(self, params):
+        changed = {}
+        try:
+            if params.get("foreground") is not None:
+                Gimp.context_set_foreground(self._parse_color(params["foreground"]))
+                changed["foreground"] = True
+            if params.get("background") is not None:
+                Gimp.context_set_background(self._parse_color(params["background"]))
+                changed["background"] = True
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide 'foreground' and/or 'background'"}
+        result = self._context_colors()
+        result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    def _cmd_swap_colors(self, params):
+        Gimp.context_swap_colors()
+        return {"status": "success", "result": self._context_colors()}
+
+    def _cmd_reset_colors(self, params):
+        Gimp.context_set_default_colors()
+        return {"status": "success", "result": self._context_colors()}
+
+    def _drawable_from(self, params):
+        layer_id = params.get("layer_id")
+        if layer_id is None:
+            layer_id = params.get("drawable_id")
+        return self._layer_by_id(layer_id)
+
+    def _color_op(self, params, name, apply):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            ok = apply(drawable)
+        except Exception as e:
+            return {"status": "error", "message": f"{name} failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"applied": bool(ok), "operation": name, "layer_id": drawable.get_id()},
+        }
+
+    def _cmd_invert(self, params):
+        linear = bool(params.get("linear", False))
+        return self._color_op(params, "invert", lambda drawable: drawable.invert(linear))
+
+    def _cmd_desaturate(self, params):
+        mode_name = str(params.get("mode", "LUMINANCE")).upper()
+        try:
+            mode = getattr(Gimp.DesaturateMode, mode_name)
+        except AttributeError:
+            modes = ", ".join(n for n in dir(Gimp.DesaturateMode) if n.isupper())
+            return {"status": "error", "message": f"Unknown desaturate mode {mode_name!r} (use {modes})"}
+        return self._color_op(params, "desaturate", lambda drawable: drawable.desaturate(mode))
+
+    def _cmd_brightness_contrast(self, params):
+        try:
+            brightness = float(params.get("brightness", 0.0))
+            contrast = float(params.get("contrast", 0.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "brightness and contrast must be numbers"}
+        if not (-1.0 <= brightness <= 1.0) or not (-1.0 <= contrast <= 1.0):
+            return {"status": "error", "message": "brightness and contrast must be between -1.0 and 1.0"}
+        return self._color_op(
+            params, "brightness_contrast",
+            lambda drawable: drawable.brightness_contrast(brightness, contrast),
+        )
+
+    def _cmd_colorize(self, params):
+        try:
+            hue = float(params.get("hue", 0.0))
+            saturation = float(params.get("saturation", 0.0))
+            lightness = float(params.get("lightness", 0.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "hue, saturation, and lightness must be numbers"}
+        if not 0.0 <= hue <= 360.0:
+            return {"status": "error", "message": "hue must be between 0 and 360"}
+        if not (-100.0 <= saturation <= 100.0) or not (-100.0 <= lightness <= 100.0):
+            return {"status": "error", "message": "saturation and lightness must be between -100 and 100"}
+        return self._color_op(
+            params, "colorize",
+            lambda drawable: drawable.colorize_hsl(hue, saturation, lightness),
+        )
+
+    def _cmd_posterize(self, params):
+        try:
+            levels = int(params.get("levels", 4))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "levels must be an integer"}
+        if not 2 <= levels <= 256:
+            return {"status": "error", "message": "levels must be between 2 and 256"}
+        return self._color_op(params, "posterize", lambda drawable: drawable.posterize(levels))
+
+    def _cmd_threshold(self, params):
+        channel_name = str(params.get("channel", "VALUE")).upper()
+        try:
+            channel = getattr(Gimp.HistogramChannel, channel_name)
+        except AttributeError:
+            channels = ", ".join(n for n in dir(Gimp.HistogramChannel) if n.isupper())
+            return {"status": "error", "message": f"Unknown channel {channel_name!r} (use {channels})"}
+        try:
+            low = float(params.get("low", 0.5))
+            high = float(params.get("high", 1.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "low and high must be numbers"}
+        if not (0.0 <= low <= 1.0) or not (0.0 <= high <= 1.0):
+            return {"status": "error", "message": "low and high must be between 0.0 and 1.0"}
+        if low > high:
+            return {"status": "error", "message": "low must not exceed high"}
+        return self._color_op(
+            params, "threshold",
+            lambda drawable: drawable.threshold(channel, low, high),
+        )
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

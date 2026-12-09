@@ -164,6 +164,14 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_text_justification` | Align text: LEFT, CENTER, RIGHT, FILL |
 | `gimp_get_text_info` | Report text, font, size, unit, color, justification, bounds |
 | `gimp_list_fonts` | List font identifiers, optionally filtered |
+| `gimp_get_colors` / `gimp_set_colors` | Read or set the foreground/background colors |
+| `gimp_swap_colors` / `gimp_reset_colors` | Swap or reset to GIMP's default colors |
+| `gimp_invert` | Invert a layer (sRGB or linear) |
+| `gimp_desaturate` | Desaturate with LUMINANCE/LUMA/LIGHTNESS/AVERAGE/VALUE |
+| `gimp_brightness_contrast` | Adjust brightness and contrast (−1.0…1.0) |
+| `gimp_colorize` | Colorize with hue/saturation/lightness |
+| `gimp_posterize` | Reduce to N tonal levels |
+| `gimp_threshold` | Threshold between low/high thresholds |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

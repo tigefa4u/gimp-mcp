@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **90 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **102 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -24,6 +24,9 @@ invert, desaturate, brightness_contrast, colorize, posterize, threshold,
 list_channels, create_channel, duplicate_channel, remove_channel,
 set_channel_properties, save_selection_to_channel, channel_to_selection,
 new_channel_from_component, combine_masks,
+path_create, list_paths, path_delete, path_add_stroke, path_add_ellipse,
+path_extend_stroke, path_info, path_to_selection, path_stroke_layer,
+path_from_text_layer, path_export, path_import,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -63,7 +66,7 @@ first-class tools.
 - [ ] Selected layers/drawables/channels/paths setters and getters
 - [ ] Default new-layer mode/name; image color picker
 - [x] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
-- [ ] Import/export paths from file
+- [x] Import/export paths from file (`gimp_import_paths`, `gimp_export_path`)
 
 ### 2. Layers and items
 
@@ -130,14 +133,16 @@ first-class tools.
 
 ### 6. Paths
 
-- [ ] Create/copy/delete path
-- [ ] Bezier strokes: move/line/conic/cubic, close, interpolate
-- [ ] Stroke from points; get strokes/points/length
-- [ ] Translate/scale/rotate/flip strokes and paths
-- [ ] Path from text layer; text along path
-- [ ] Selection to path; path to selection
-- [ ] Stroke path with paint tool
-- [ ] Import/export paths
+- [x] Create, list, and delete paths (`gimp_create_path`, `gimp_list_paths`, `gimp_delete_path`)
+- [x] Bezier strokes: move/line/cubic/ellipse/close (`gimp_add_path_stroke`, `gimp_extend_path_stroke`, `gimp_add_path_ellipse`)
+- [x] Stroke geometry: control points and length (`gimp_get_path_info`)
+- [ ] Translate/scale/rotate/flip strokes and paths (`Gimp.Path.stroke_translate` and friends)
+- [x] Path from text layer (`gimp_path_from_text_layer`)
+- [ ] Text along path
+- [ ] Selection to path — not exposed by GIMP 3.2 (no `Image` method, no PDB procedure)
+- [x] Path to selection (`gimp_path_to_selection`; only closed strokes contribute a region)
+- [x] Stroke path with the paint tool (`gimp_stroke_path`)
+- [x] Import/export paths (`gimp_import_paths`, `gimp_export_path`)
 
 ### 7. Text
 
@@ -229,7 +234,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 130 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 152 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -257,12 +262,15 @@ These are not GIMP features, but they block reliable coverage.
 - `Gegl.Color.new()` silently returns a cyan fallback for unparsable strings; colors are validated against that fallback.
 - File export options are passed through to the format procedure's typed properties; value ranges are not validated (e.g. TIFF `compression` is a free-form string, PNG `compression` is a 0-9 int).
 - No generic file-export-options support in `gimp_save_image`; use `gimp_export_image` for options.
+- Selection→path is not exposed by GIMP 3.2: `Gimp.Image` has no `selection_to_path` and no PDB procedure exists for it.
+- `Gimp.Path.stroke_new_from_points()` returns 0 (failure) for valid input in 3.2, so `gimp_add_path_stroke` builds strokes from a moveto plus lineto/cubicto segments.
+- A path converts to a selection only through its *closed* strokes; an open polyline yields an empty selection.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: paths, file load options, context/resource handling, guides/grids.
+2. **P1**: file load options, context/resource handling, guides/grids, stroke transforms.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

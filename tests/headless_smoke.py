@@ -372,7 +372,7 @@ def test_color(bridge):
 
     def pixel():
         return bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
-                         args={"drawable": layer_id, "x": 16, "y": 16})
+                         args={"drawable": layer_id, "x-coord": 16, "y-coord": 16})
 
     try:
         paint("#303030")
@@ -495,6 +495,90 @@ def test_channels(bridge):
         bridge.ok("close_image", image_id=other_id)
 
 
+def test_paths(bridge, workdir):
+    section("paths")
+    own = bridge.ok("image_new", width=64, height=48, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    other = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    other_id = other["image_id"]
+    try:
+        check("fresh image has no paths", len(bridge.ok("list_paths", image_id=image_id)) == 0)
+        path = bridge.ok("path_create", image_id=image_id, name="line")
+        check("path created and inserted",
+              path["name"] == "line" and len(bridge.ok("list_paths", image_id=image_id)) == 1, str(path["id"]))
+        check("image_get reports paths", len(bridge.ok("image_get", image_id=image_id)["paths"]) == 1)
+
+        stroke = bridge.ok("path_add_stroke", image_id=image_id, path_id=path["id"],
+                           points=[[5, 20], [59, 20]])
+        check("stroke added", stroke["stroke_id"] and stroke["points"] == 2 and stroke["strokes"] == [stroke["stroke_id"]],
+              str(stroke))
+        info = bridge.ok("path_info", image_id=image_id, path_id=path["id"])
+        detail = info["stroke_details"][0]
+        check("path info reports the stroke", detail["type"] == "BEZIER" and detail["closed"] is False, str(detail["type"]))
+        check("stroke length", abs(detail["length"] - 54.0) < 1.0, str(detail["length"]))
+        check("stroke points keep the endpoints",
+              detail["points"][:2] == [5.0, 20.0] and detail["points"][-2:] == [59.0, 20.0],
+              str(detail["points"]))
+
+        # Paint the single-stroke path onto the layer and prove it drew.
+        bridge.ok("set_colors", foreground="#000000")
+        painted = bridge.ok("path_stroke_layer", image_id=image_id, path_id=path["id"], layer_id=layer_id)
+        check("path stroked onto the layer", painted["stroked"] is True, str(painted))
+        line_pixel = bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
+                               args={"drawable": layer_id, "x-coord": 30, "y-coord": 20})
+        off_pixel = bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
+                              args={"drawable": layer_id, "x-coord": 30, "y-coord": 40})
+        check("path stroke painted pixels", line_pixel[0] < 0.2, str([round(v, 3) for v in line_pixel]))
+        check("path stroke left the rest alone", off_pixel[0] > 0.9, str([round(v, 3) for v in off_pixel]))
+
+        ellipse = bridge.ok("path_add_ellipse", image_id=image_id, path_id=path["id"],
+                            center_x=32, center_y=24, radius_x=8, radius_y=6)
+        check("ellipse stroke added", ellipse["stroke_id"] and len(ellipse["strokes"]) == 2, str(ellipse))
+
+        # An open stroke selects nothing; the closed ellipse provides the region.
+        selected = bridge.ok("path_to_selection", image_id=image_id, path_id=path["id"])
+        check("path to selection uses the closed stroke", selected["bounds"] == [24, 18, 40, 30],
+              str(selected["bounds"]))
+        bridge.ok("select_none", image_id=image_id)
+
+        ext = bridge.ok("path_extend_stroke", image_id=image_id, path_id=path["id"],
+                        stroke_id=stroke["stroke_id"],
+                        points=[[5, 20], [20, 40], [59, 20]], mode="CURVE")
+        check("curve extension", ext["segments"] == 1 and ext["mode"] == "CURVE", str(ext))
+        check("curve mode validation", "CURVE mode" in bridge.err(
+            "path_extend_stroke", image_id=image_id, path_id=path["id"], stroke_id=stroke["stroke_id"],
+            points=[1, 2, 3, 4], mode="CURVE"))
+        detail = bridge.ok("path_info", image_id=image_id, path_id=path["id"])["stroke_details"][0]
+        check("curve adds control points", len(detail["points"]) > 12, str(detail["points"]))
+
+        text = bridge.ok("text_layer_new", image_id=image_id, text="Hi", font="Sans-serif", size=24, color="#000000")
+        text_path = bridge.ok("path_from_text_layer", image_id=image_id, layer_id=text["layer_id"])
+        check("path from text layer", text_path["strokes"] and text_path["id"] != path["id"], str(text_path["id"]))
+
+        svg = os.path.join(workdir, "paths.svg")
+        exported = bridge.ok("path_export", image_id=image_id, path=svg)
+        check("paths exported to svg", exported["exists"] and exported["bytes"] > 0, str(exported["bytes"]))
+        if exported["exists"]:
+            with open(svg, encoding="utf-8", errors="replace") as handle:
+                body = handle.read()
+            check("svg contains path data", "<svg" in body and "path" in body, body[:40])
+
+        imported = bridge.ok("path_import", image_id=other_id, path=svg)
+        check("paths imported into another image", imported["count"] >= 1, str(imported["count"]))
+
+        removed = bridge.ok("path_delete", image_id=image_id, path_id=path["id"])
+        check("path deleted", removed["removed"] is True)
+        check("unknown path refused", "not found" in bridge.err(
+            "path_to_selection", image_id=image_id, path_id=999999))
+        bridge.ok("path_create", image_id=other_id, name="foreign")
+        foreign = bridge.ok("list_paths", image_id=other_id)[0]["id"]
+        check("path from another image refused", "does not belong" in bridge.err(
+            "path_to_selection", image_id=image_id, path_id=foreign))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+        bridge.ok("close_image", image_id=other_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -601,6 +685,7 @@ def main():
         test_text(bridge, workdir)
         test_color(bridge)
         test_channels(bridge)
+        test_paths(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

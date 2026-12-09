@@ -181,6 +181,15 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_channel_to_selection` | Turn a channel into the image selection |
 | `gimp_new_channel_from_component` | Build a channel from RED/GREEN/BLUE/ALPHA/GRAY/INDEXED |
 | `gimp_combine_masks` | Combine two channels (REPLACE/ADD/SUBTRACT/INTERSECT + offset) |
+| `gimp_create_path` / `gimp_list_paths` / `gimp_delete_path` | Manage vector paths |
+| `gimp_add_path_stroke` | Add a polyline stroke (single point starts an extendable stroke) |
+| `gimp_add_path_ellipse` | Add an ellipse stroke |
+| `gimp_extend_path_stroke` | Extend a stroke with lines or cubic curves |
+| `gimp_get_path_info` | Control points, length, and closure per stroke |
+| `gimp_path_to_selection` | Path → selection (closed strokes only) |
+| `gimp_stroke_path` | Paint a path onto a layer with brush and foreground color |
+| `gimp_path_from_text_layer` | Glyph outlines of a text layer as a path |
+| `gimp_export_path` / `gimp_import_paths` | SVG path export and import |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

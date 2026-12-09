@@ -1225,6 +1225,124 @@ def gimp_combine_masks(image_id: int, channel1_id: int, channel2_id: int, operat
     })
 
 
+@mcp.tool()
+def gimp_create_path(image_id: int, name: str = "Path") -> str:
+    """Create an empty vector path in an image."""
+    return execute_cmd("path_create", {"image_id": image_id, "name": name})
+
+
+@mcp.tool()
+def gimp_list_paths(image_id: int) -> str:
+    """List an image's paths with name, visibility, and stroke ids."""
+    return execute_cmd("list_paths", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_delete_path(image_id: int, path_id: int) -> str:
+    """Delete a path from an image."""
+    return execute_cmd("path_delete", {"image_id": image_id, "path_id": path_id})
+
+
+@mcp.tool()
+def gimp_add_path_stroke(image_id: int, path_id: int, points: list, closed: bool = False) -> str:
+    """Add a polyline stroke to a path.
+    points: list of [x, y] pairs or a flat [x1, y1, x2, y2, ...] list; a single point starts a
+    stroke you can extend with gimp_extend_path_stroke.
+    """
+    return execute_cmd("path_add_stroke", {
+        "image_id": image_id,
+        "path_id": path_id,
+        "points": points,
+        "closed": closed,
+    })
+
+
+@mcp.tool()
+def gimp_add_path_ellipse(image_id: int, path_id: int, center_x: float = 0.0, center_y: float = 0.0,
+                          radius_x: float = 10.0, radius_y: float = 10.0, angle: float = 0.0) -> str:
+    """Add an ellipse stroke to a path (radii in pixels, angle in degrees)."""
+    return execute_cmd("path_add_ellipse", {
+        "image_id": image_id,
+        "path_id": path_id,
+        "center_x": center_x,
+        "center_y": center_y,
+        "radius_x": radius_x,
+        "radius_y": radius_y,
+        "angle": angle,
+    })
+
+
+@mcp.tool()
+def gimp_extend_path_stroke(image_id: int, path_id: int, stroke_id: int, points: list,
+                            mode: str = "LINE", closed: bool = False) -> str:
+    """Extend an existing stroke.
+    mode LINE: points are [x, y] pairs; mode CURVE: [cx1, cy1, cx2, cy2, x, y] sextets.
+    """
+    return execute_cmd("path_extend_stroke", {
+        "image_id": image_id,
+        "path_id": path_id,
+        "stroke_id": stroke_id,
+        "points": points,
+        "mode": mode,
+        "closed": closed,
+    })
+
+
+@mcp.tool()
+def gimp_get_path_info(image_id: int, path_id: int, stroke_id: Optional[int] = None,
+                       precision: float = 0.5) -> str:
+    """Report a path's strokes with their control points, length, and closure."""
+    params = {"image_id": image_id, "path_id": path_id, "precision": precision}
+    if stroke_id is not None:
+        params["stroke_id"] = stroke_id
+    return execute_cmd("path_info", params)
+
+
+@mcp.tool()
+def gimp_path_to_selection(image_id: int, path_id: int, operation: str = "REPLACE") -> str:
+    """Convert a path into the image selection (REPLACE/ADD/SUBTRACT/INTERSECT)."""
+    return execute_cmd("path_to_selection", {
+        "image_id": image_id,
+        "path_id": path_id,
+        "operation": operation,
+    })
+
+
+@mcp.tool()
+def gimp_stroke_path(image_id: int, path_id: int, layer_id: Optional[int] = None) -> str:
+    """Paint a path onto a layer with the current brush, foreground color, and line width."""
+    params = {"image_id": image_id, "path_id": path_id}
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    return execute_cmd("path_stroke_layer", params)
+
+
+@mcp.tool()
+def gimp_path_from_text_layer(image_id: int, layer_id: int) -> str:
+    """Create a path from a text layer's glyph outlines."""
+    return execute_cmd("path_from_text_layer", {"image_id": image_id, "layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_export_path(image_id: int, file_path: str, path_id: Optional[int] = None) -> str:
+    """Export one path (or every path) to an SVG file."""
+    params = {"image_id": image_id, "path": file_path}
+    if path_id is not None:
+        params["path_id"] = path_id
+    return execute_cmd("path_export", params)
+
+
+@mcp.tool()
+def gimp_import_paths(image_id: int, file_path: str, merge: bool = True, scale: bool = False) -> str:
+    """Import paths from an SVG file into an image."""
+    return execute_cmd("path_import", {
+        "image_id": image_id,
+        "path": file_path,
+        "merge": merge,
+        "scale": scale,
+    })
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

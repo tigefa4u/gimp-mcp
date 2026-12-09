@@ -216,6 +216,18 @@ class MCPServer:
             "channel_to_selection": self._cmd_channel_to_selection,
             "new_channel_from_component": self._cmd_new_channel_from_component,
             "combine_masks": self._cmd_combine_masks,
+            "path_create": self._cmd_create_path,
+            "list_paths": self._cmd_list_paths,
+            "path_delete": self._cmd_delete_path,
+            "path_add_stroke": self._cmd_path_add_stroke,
+            "path_add_ellipse": self._cmd_path_add_ellipse,
+            "path_extend_stroke": self._cmd_path_extend_stroke,
+            "path_info": self._cmd_path_info,
+            "path_to_selection": self._cmd_path_to_selection,
+            "path_stroke_layer": self._cmd_path_stroke_layer,
+            "path_from_text_layer": self._cmd_path_from_text_layer,
+            "path_export": self._cmd_path_export,
+            "path_import": self._cmd_path_import,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -316,6 +328,7 @@ class MCPServer:
         file_path = f.get_path() if f else None
         layers = [self._layer_info(l) for l in img.get_layers()]
         channels = [self._channel_info(channel) for channel in img.get_channels()]
+        paths = [self._path_info(path) for path in img.get_paths()]
 
         return {
             "status": "success",
@@ -329,6 +342,7 @@ class MCPServer:
                 "precision": int(img.get_precision()),
                 "layers": layers,
                 "channels": channels,
+                "paths": paths,
             }
         }
 
@@ -1398,6 +1412,376 @@ class MCPServer:
             },
         }
 
+    # Paths -------------------------------------------------------------------
+
+    def _path_strokes(self, path):
+        try:
+            return list(path.get_strokes() or [])
+        except Exception:
+            return []
+
+    def _path_info(self, path):
+        info = {
+            "id": path.get_id(),
+            "name": path.get_name(),
+            "visible": path.get_visible(),
+            "strokes": self._path_strokes(path),
+        }
+        if hasattr(path, "get_locked"):
+            info["locked"] = path.get_locked()
+        return info
+
+    def _path_of_image(self, img, path_id):
+        if path_id is None:
+            return None, {"status": "error", "message": "Missing 'path_id'"}
+        try:
+            path = Gimp.Item.get_by_id(int(path_id))
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": f"Invalid path_id: {path_id!r}"}
+        if not path or not hasattr(path, "get_strokes"):
+            return None, {"status": "error", "message": f"Path {path_id} not found"}
+        if not any(candidate.get_id() == path.get_id() for candidate in img.get_paths()):
+            return None, {"status": "error", "message": f"Path {path_id} does not belong to image {img.get_id()}"}
+        return path, None
+
+    def _cmd_create_path(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path = Gimp.Path.new(img, str(params.get("name", "Path")))
+        if not path:
+            return {"status": "error", "message": "Could not create the path"}
+        # New paths are detached until inserted, like layers and channels.
+        if not any(candidate.get_id() == path.get_id() for candidate in img.get_paths()):
+            img.insert_path(path, None, 0)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._path_info(path)}
+
+    def _cmd_list_paths(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        paths = [self._path_info(path) for path in img.get_paths()]
+        return {"status": "success", "result": paths, "count": len(paths)}
+
+    def _cmd_delete_path(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        removed = img.remove_path(path)
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"removed": bool(removed), "path_id": path.get_id()}}
+
+    def _cmd_path_add_stroke(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            flat = self._flat_points(params.get("points"))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid points: {e}"}
+        if len(flat) < 2:
+            return {"status": "error", "message": "at least one [x, y] point is required"}
+        closed = bool(params.get("closed", False))
+        points = [[flat[index], flat[index + 1]] for index in range(0, len(flat), 2)]
+        try:
+            # stroke_new_from_points() returns 0 for valid input in GIMP 3.2, so
+            # strokes are built from a moveto plus explicit segments.
+            stroke_id = path.bezier_stroke_new_moveto(points[0][0], points[0][1])
+            for x, y in points[1:]:
+                path.bezier_stroke_lineto(stroke_id, x, y)
+            if closed:
+                path.stroke_close(stroke_id)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not add the stroke: {e}"}
+        if not stroke_id:
+            return {"status": "error", "message": "Could not add the stroke"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "path_id": path.get_id(),
+                "stroke_id": stroke_id,
+                "closed": closed,
+                "points": len(flat) // 2,
+                "strokes": self._path_strokes(path),
+            },
+        }
+
+    def _cmd_path_add_ellipse(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            center_x = float(params.get("center_x", 0))
+            center_y = float(params.get("center_y", 0))
+            radius_x = float(params["radius_x"])
+            radius_y = float(params["radius_y"])
+            angle = float(params.get("angle", 0.0))
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "center, radii, and angle must be numbers"}
+        if radius_x <= 0 or radius_y <= 0:
+            return {"status": "error", "message": "radii must be positive"}
+        try:
+            stroke_id = path.bezier_stroke_new_ellipse(center_x, center_y, radius_x, radius_y, angle)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not add the ellipse: {e}"}
+        if not stroke_id:
+            return {"status": "error", "message": "Could not add the ellipse"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "path_id": path.get_id(),
+                "stroke_id": stroke_id,
+                "center_x": center_x,
+                "center_y": center_y,
+                "radius_x": radius_x,
+                "radius_y": radius_y,
+                "strokes": self._path_strokes(path),
+            },
+        }
+
+    def _cmd_path_extend_stroke(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            stroke_id = int(params["stroke_id"])
+        except KeyError:
+            return {"status": "error", "message": "Missing 'stroke_id'"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "stroke_id must be an integer"}
+        try:
+            flat = self._flat_points(params.get("points"))
+        except (TypeError, ValueError):
+            # CURVE mode passes sextets, which _flat_points rejects as non-pairs.
+            try:
+                flat = [float(value) for value in (params.get("points") or [])]
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "points must be a flat list of numbers for CURVE mode"}
+        mode = str(params.get("mode", "LINE")).upper()
+        closed = bool(params.get("closed", False))
+
+        if mode == "LINE":
+            if len(flat) < 2 or len(flat) % 2:
+                return {"status": "error", "message": "LINE mode needs [x, y] pairs"}
+            segments = [[flat[i], flat[i + 1]] for i in range(0, len(flat), 2)]
+        elif mode == "CURVE":
+            if len(flat) % 6:
+                return {"status": "error", "message": "CURVE mode needs [cx1, cy1, cx2, cy2, x, y] groups"}
+            segments = [flat[i:i + 6] for i in range(0, len(flat), 6)]
+        else:
+            return {"status": "error", "message": f"Unknown mode {mode!r} (use LINE or CURVE)"}
+
+        try:
+            for segment in segments:
+                if mode == "LINE":
+                    path.bezier_stroke_lineto(stroke_id, segment[0], segment[1])
+                else:
+                    path.bezier_stroke_cubicto(stroke_id, *segment)
+            if closed:
+                path.stroke_close(stroke_id)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not extend the stroke: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "path_id": path.get_id(),
+                "stroke_id": stroke_id,
+                "mode": mode,
+                "segments": len(segments),
+                "closed": closed,
+            },
+        }
+
+    def _cmd_path_info(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            precision = float(params.get("precision", 0.5))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "precision must be a number"}
+
+        stroke_ids = self._path_strokes(path)
+        if params.get("stroke_id") is not None:
+            try:
+                stroke_ids = [int(params["stroke_id"])]
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "stroke_id must be an integer"}
+
+        strokes = []
+        for stroke_id in stroke_ids:
+            try:
+                stroke_type, points, closed = path.stroke_get_points(stroke_id)
+                length = path.stroke_get_length(stroke_id, precision)
+            except Exception as e:
+                strokes.append({"stroke_id": stroke_id, "error": str(e)})
+                continue
+            strokes.append({
+                "stroke_id": stroke_id,
+                "type": self._enum_name(stroke_type),
+                "closed": bool(closed),
+                "points": [round(float(value), 3) for value in points],
+                "length": round(float(length), 3),
+            })
+        result = self._path_info(path)
+        result["precision"] = precision
+        result["stroke_details"] = strokes
+        return {"status": "success", "result": result}
+
+    def _cmd_path_to_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            op = self._parse_op(params.get("operation", "REPLACE"))
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Unknown selection operation: {e}"}
+        ok = img.select_item(op, path)
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "path_id": path.get_id(),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_path_stroke_layer(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        drawable, err = self._layer_of_image(img, params.get("layer_id") or params.get("drawable_id"), required=False)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            ok = drawable.edit_stroke_item(path)
+        except Exception as e:
+            return {"status": "error", "message": f"Stroke failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "stroked": bool(ok),
+                "layer_id": drawable.get_id(),
+                "path_id": path.get_id(),
+            },
+        }
+
+    def _cmd_path_from_text_layer(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=True)
+        if err:
+            return err
+        if not hasattr(layer, "get_text"):
+            return {"status": "error", "message": f"Layer {layer.get_id()} is not a text layer"}
+        try:
+            path = Gimp.Path.new_from_text_layer(img, layer)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not build a path from the text layer: {e}"}
+        if not path:
+            return {"status": "error", "message": "Could not build a path from the text layer"}
+        if not any(candidate.get_id() == path.get_id() for candidate in img.get_paths()):
+            img.insert_path(path, None, 0)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._path_info(path)}
+
+    def _cmd_path_export(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        file_path = os.path.abspath(os.path.expanduser(str(file_path)))
+        parent_dir = os.path.dirname(file_path)
+        if parent_dir and not os.path.exists(parent_dir):
+            os.makedirs(parent_dir, exist_ok=True)
+
+        path = None
+        if params.get("path_id") is not None:
+            path, err = self._path_of_image(img, params["path_id"])
+            if err:
+                return err
+        try:
+            ok = img.export_path_to_file(Gio.File.new_for_path(file_path), path)
+        except Exception as e:
+            return {"status": "error", "message": f"Export failed: {e}"}
+        if not ok:
+            return {"status": "error", "message": f"Could not export the path(s) to {file_path}"}
+        return {
+            "status": "success",
+            "result": {
+                "exported": True,
+                "file_path": file_path,
+                "path_id": path.get_id() if path else None,
+                "exists": os.path.exists(file_path),
+                "bytes": os.path.getsize(file_path) if os.path.exists(file_path) else 0,
+            },
+        }
+
+    def _cmd_path_import(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        file_path = os.path.abspath(os.path.expanduser(str(file_path)))
+        if not os.path.exists(file_path):
+            return {"status": "error", "message": f"File does not exist: {file_path}"}
+        try:
+            outcome = img.import_paths_from_file(
+                Gio.File.new_for_path(file_path),
+                bool(params.get("merge", True)),
+                bool(params.get("scale", False)),
+            )
+        except Exception as e:
+            return {"status": "error", "message": f"Import failed: {e}"}
+        if isinstance(outcome, tuple):
+            ok, imported = outcome
+        else:
+            ok, imported = outcome, None
+        if not ok:
+            return {"status": "error", "message": f"Could not import paths from {file_path}"}
+        paths = [self._path_info(path) for path in (imported or img.get_paths())]
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"imported": True, "file_path": file_path, "paths": paths, "count": len(paths)},
+        }
+
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")
         if image_id is None:
@@ -1454,7 +1838,7 @@ class MCPServer:
             },
         }
 
-    def _parse_points(self, points):
+    def _flat_points(self, points):
         if not isinstance(points, (list, tuple)):
             raise ValueError("points must be a list")
         if points and all(isinstance(p, (list, tuple)) for p in points):
@@ -1465,7 +1849,13 @@ class MCPServer:
                 flat.extend((float(point[0]), float(point[1])))
         else:
             flat = [float(value) for value in points]
-        if len(flat) < 6 or len(flat) % 2:
+        if len(flat) % 2:
+            raise ValueError("points must come in x/y pairs")
+        return flat
+
+    def _parse_points(self, points):
+        flat = self._flat_points(points)
+        if len(flat) < 6:
             raise ValueError("at least 3 points are required")
         return flat
 

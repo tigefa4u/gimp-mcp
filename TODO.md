@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.6: **27 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **39 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -12,10 +12,12 @@ through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 
 ```
 status, list_images, get_image, create_image, list_layers, create_layer,
-set_layer_visibility, set_layer_opacity, remove_layer,
-select_polygon, select_freehand, select_foreground, select_none,
-invert_selection, clear_selection, crop_to_selection, autocrop, resize_canvas,
-open_file, save_image, apply_filter,
+set_layer_visibility, set_layer_opacity, remove_layer, layer_scale,
+select_polygon, select_freehand, select_foreground, select_rectangle,
+select_ellipse, select_all, select_by_color, selection_modify, select_none,
+invert_selection, clear_selection, fill, fill_polygon, stroke_selection,
+crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
+close_image, open_file, save_image, apply_filter,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display, call_api
 ```
 
@@ -27,12 +29,12 @@ discoverable, crash-resistant first-class tools.
 
 ### 1. Image lifecycle and transforms
 
-- [ ] Scale image (`gimp-image-scale`)
+- [x] Scale image (`gimp-image-scale`)
 - [ ] Resize image / print size (`gimp-image-resize`)
 - [ ] Set/get resolution and unit (`gimp-image-set-resolution`, `gimp-image-get-resolution`, `gimp-image-set-unit`)
 - [ ] Duplicate image
-- [ ] Close/delete image
-- [ ] Flatten image (`gimp-image-flatten`)
+- [x] Close/delete image (`gimp_close_image`: deletes the displays the server created first; user-opened tabs cannot be closed through the PDB)
+- [x] Flatten image (`gimp-image-flatten`)
 - [ ] Merge visible layers (`gimp-image-merge-visible-layers`)
 - [ ] Resize image to layers/content (`gimp-image-resize-to-layers`)
 - [ ] Convert color mode: RGB, grayscale, indexed (`gimp-image-convert-*`)
@@ -48,7 +50,8 @@ discoverable, crash-resistant first-class tools.
 
 ### 2. Layers and items
 
-- [ ] Scale/resize layer (`gimp-layer-scale`, `gimp-layer-resize`, `gimp-layer-resize-to-image-size`)
+- [x] Scale layer (`gimp-layer-scale`)
+- [ ] Resize layer / resize to image size (`gimp-layer-resize`, `gimp-layer-resize-to-image-size`)
 - [ ] Rotate/flip/shear/offset layer or item (`gimp-item-transform-*`, `gimp-drawable-offset`)
 - [ ] Transform with matrix/2D/perspective
 - [ ] Layer masks: create, add, remove, apply, edit, show, from mask
@@ -68,9 +71,9 @@ discoverable, crash-resistant first-class tools.
 
 ### 3. Drawables and painting
 
-- [ ] Fill with foreground/background/pattern/white/transparent (`gimp-drawable-edit-fill`)
-- [ ] Bucket fill and gradient fill
-- [ ] Stroke selection or item (`gimp-drawable-edit-stroke-*`)
+- [x] Fill with foreground/background/pattern/white/transparent and an explicit color (`gimp-drawable-edit-fill`)
+- [x] Stroke selection (`gimp-drawable-edit-stroke-selection`)
+- [ ] Stroke item, bucket fill, and gradient fill
 - [ ] Edit copy/cut/paste, named buffers, paste as new image/layer
 - [ ] Brightness/contrast, levels, curves, hue/saturation, color balance, colorize, desaturate, equalize, posterize, threshold, shadows/highlights
 - [ ] Get/set pixel, histogram, thumbnail data
@@ -81,9 +84,12 @@ discoverable, crash-resistant first-class tools.
 
 ### 4. Selections
 
-- [ ] Rectangle, ellipse, rounded rectangle selection
-- [ ] Select all, select by color, contiguous/fuzzy select
-- [ ] Grow, shrink, border, feather, sharpen, flood (`gimp-selection-*`)
+- [x] Rectangle and ellipse selection
+- [ ] Rounded rectangle selection
+- [x] Select all and select by color
+- [ ] Contiguous/fuzzy select
+- [x] Grow, shrink, border, and feather selection
+- [ ] Sharpen and flood selection (`gimp-selection-sharpen`, `gimp-selection-flood`)
 - [ ] Save/load selection to channel
 - [ ] Selection to channel/path; channel/path to selection
 - [ ] Translate selection; selection value/mask bounds
@@ -198,6 +204,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] `GimpCoreObjectArray` decoding (currently returns `{"type": "GBoxed"}`)
 - [ ] Generic instance-method invocation instead of the module-only `call_api`
 - [ ] Context isolation for every tool: sample threshold, sample merged, antialias, interpolation, transform direction, paint options
+- [x] Display tracking for `gimp_close_image` (ids recorded when the server creates a display, deleted before the image)
 - [ ] Cancellation/progress for long-running PDB and Python calls
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
@@ -217,13 +224,16 @@ These are not GIMP features, but they block reliable coverage.
 - Scissors Select has no scriptable PDB entry.
 - `gimp_execute_pdb` cannot construct array/resource arguments or fully decode array returns.
 - `gimp_run_python` can call unsafe APIs and crash the plug-in process.
-- No undo/redo or image-delete first-class tools.
+- GIMP 3 exposes no PDB undo/redo procedure, so undo/redo cannot be a first-class tool.
+- `gimp_close_image` only closes images whose display the plug-in created; a tab opened by the user must be closed in the GIMP UI.
+- `Gimp.Image.get_by_id()` returns a wrapper for unknown ids, so every image id is validated against the open-image list.
+- `Gegl.Color.new()` silently returns a cyan fallback for unparsable strings; colors are validated against that fallback.
 - No generic file-export-options support beyond GIMP's `file_save` dispatch.
 - No automated test suite yet.
 
 ## Suggested priority
 
-1. **P0**: image scale, layer transforms, layer masks, selection by color/contiguous, export-options, undo/redo, generic array conversion.
+1. **P0**: layer resize/transforms, layer masks, contiguous select, export-options, generic array conversion (undo/redo has no PDB entry in GIMP 3).
 2. **P1**: text, paths, channels, color operations, file format options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 

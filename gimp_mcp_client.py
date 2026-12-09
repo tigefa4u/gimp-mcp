@@ -555,6 +555,180 @@ def gimp_refresh_display() -> str:
     return execute_cmd("displays_flush")
 
 
+@mcp.tool()
+def gimp_select_rectangle(
+    image_id: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    operation: str = "REPLACE",
+    feather: float = 0.0,
+) -> str:
+    """Select a rectangular region.
+    operation: REPLACE, ADD, SUBTRACT, or INTERSECT. feather softens the edge in pixels.
+    """
+    return execute_cmd("select_rectangle", {
+        "image_id": image_id,
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
+        "operation": operation,
+        "feather": feather,
+    })
+
+
+@mcp.tool()
+def gimp_select_ellipse(
+    image_id: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    operation: str = "REPLACE",
+    feather: float = 0.0,
+) -> str:
+    """Select an ellipse inside the given bounding box.
+    operation: REPLACE, ADD, SUBTRACT, or INTERSECT. feather softens the edge in pixels.
+    """
+    return execute_cmd("select_ellipse", {
+        "image_id": image_id,
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
+        "operation": operation,
+        "feather": feather,
+    })
+
+
+@mcp.tool()
+def gimp_select_all(image_id: int) -> str:
+    """Select the whole canvas."""
+    return execute_cmd("select_all", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_select_by_color(
+    image_id: int,
+    color: Any,
+    layer_id: Optional[int] = None,
+    threshold: Optional[float] = None,
+    operation: str = "REPLACE",
+) -> str:
+    """Select pixels matching a color on a layer (defaults to the top layer).
+    color: name, '#rrggbb', or [r, g, b(, a)] in 0.0-1.0.
+    threshold: 0.0-1.0 tolerance; omit to use GIMP's current sample threshold.
+    """
+    params = {"image_id": image_id, "color": color, "operation": operation}
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    if threshold is not None:
+        params["threshold"] = threshold
+    return execute_cmd("select_by_color", params)
+
+
+@mcp.tool()
+def gimp_modify_selection(image_id: int, operation: str = "GROW", amount: float = 1.0) -> str:
+    """Grow, shrink, border, or feather the current selection.
+    operation: GROW, SHRINK, BORDER (whole pixels), or FEATHER (soft pixels).
+    """
+    return execute_cmd("selection_modify", {
+        "image_id": image_id,
+        "operation": operation,
+        "amount": amount,
+    })
+
+
+@mcp.tool()
+def gimp_fill(layer_id: int, color: Any = None, fill_type: str = "FOREGROUND") -> str:
+    """Fill a layer: only the selected area when a selection exists, otherwise the whole layer.
+    color: name, '#rrggbb', or [r, g, b(, a)]; becomes the foreground color.
+    fill_type: FOREGROUND (default), BACKGROUND, WHITE, TRANSPARENT, or PATTERN.
+    """
+    params = {"layer_id": layer_id, "fill_type": fill_type}
+    if color is not None:
+        params["color"] = color
+    return execute_cmd("fill", params)
+
+
+@mcp.tool()
+def gimp_fill_polygon(
+    image_id: int,
+    points: list,
+    color: Any,
+    feather: float = 0.0,
+    layer_id: Optional[int] = None,
+    operation: str = "REPLACE",
+    keep_selection: bool = False,
+) -> str:
+    """Draw a filled polygon in one call: select the points, then fill them with a color.
+    points: list of [x, y] pairs or a flat [x1, y1, x2, y2, ...] list.
+    The selection is cleared afterwards unless keep_selection is true.
+    """
+    params = {
+        "image_id": image_id,
+        "points": points,
+        "color": color,
+        "feather": feather,
+        "operation": operation,
+        "keep_selection": keep_selection,
+    }
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    return execute_cmd("fill_polygon", params)
+
+
+@mcp.tool()
+def gimp_stroke_selection(
+    image_id: int,
+    layer_id: Optional[int] = None,
+    width: float = 2.0,
+    color: Any = None,
+) -> str:
+    """Outline the current selection on a layer (defaults to the top layer).
+    width: line width in pixels. color: optional stroke color; omit to keep the foreground color.
+    """
+    params = {"image_id": image_id, "width": width}
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    if color is not None:
+        params["color"] = color
+    return execute_cmd("stroke_selection", params)
+
+
+@mcp.tool()
+def gimp_scale_image(image_id: int, width: int, height: int) -> str:
+    """Scale the whole image (all layers) to new pixel dimensions."""
+    return execute_cmd("scale_image", {"image_id": image_id, "width": width, "height": height})
+
+
+@mcp.tool()
+def gimp_flatten_image(image_id: int) -> str:
+    """Merge every visible layer into one, dropping hidden layers and transparency."""
+    return execute_cmd("flatten_image", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_close_image(image_id: int) -> str:
+    """Close an image without saving, deleting the displays this server created for it.
+    Fails for tabs the user opened, which GIMP 3 does not let a plug-in close.
+    """
+    return execute_cmd("close_image", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_scale_layer(layer_id: int, width: int, height: int, local_origin: bool = False) -> str:
+    """Scale a single layer to new pixel dimensions."""
+    return execute_cmd("layer_scale", {
+        "layer_id": layer_id,
+        "width": width,
+        "height": height,
+        "local_origin": local_origin,
+    })
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

@@ -140,15 +140,27 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_layer_visibility` | Toggle visibility of any layer |
 | `gimp_set_layer_opacity` | Adjust opacity (0.0 - 100.0) of a layer |
 | `gimp_remove_layer` | Delete a layer from an image |
+| `gimp_scale_layer` | Scale a single layer to new pixel dimensions |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |
+| `gimp_select_rectangle` | Select a rectangle (REPLACE/ADD/SUBTRACT/INTERSECT, optional feather) |
+| `gimp_select_ellipse` | Select an ellipse inside a bounding box |
+| `gimp_select_all` | Select the whole canvas |
+| `gimp_select_by_color` | Select pixels matching a color, with a tolerance threshold |
+| `gimp_modify_selection` | Grow, shrink, border, or feather the current selection |
 | `gimp_select_none` | Clear the current selection |
 | `gimp_invert_selection` | Invert the current selection |
 | `gimp_clear_selection` | Clear pixels inside the selection on a layer |
+| `gimp_fill` | Fill a layer with a color, honoring the current selection |
+| `gimp_fill_polygon` | Draw a filled polygon in one call (select the points, then fill) |
+| `gimp_stroke_selection` | Outline the current selection with a colored line |
 | `gimp_crop_to_selection` | Crop the image to the selection bounds |
 | `gimp_autocrop` | Crop the image to a layer's visible pixels, with optional margin |
 | `gimp_resize_canvas` | Resize the canvas and move layers by an offset |
+| `gimp_scale_image` | Scale the whole image to new pixel dimensions |
+| `gimp_flatten_image` | Merge every visible layer into one |
+| `gimp_close_image` | Close an image the server opened (user-opened tabs must be closed in GIMP) |
 | `gimp_open_file` | Open an existing image file from disk |
 | `gimp_save_image` | Save/export image to PNG, JPEG, TIFF, or XCF |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |

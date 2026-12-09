@@ -33,6 +33,10 @@ class MCPServer:
         self.sock = None
         self.is_running = False
         self.server_thread = None
+        # image id -> display ids this plug-in created for it. GIMP can only
+        # close an image through the PDB once every display of it is gone, and
+        # only displays created by a plug-in may be deleted.
+        self._displays = {}
 
     def log(self, msg):
         logger.info(msg)
@@ -160,15 +164,27 @@ class MCPServer:
             "layer_remove": self._cmd_layer_remove,
             "layer_set_visible": self._cmd_layer_set_visible,
             "layer_set_opacity": self._cmd_layer_set_opacity,
+            "layer_scale": self._cmd_scale_layer,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
+            "select_rectangle": self._cmd_select_rectangle,
+            "select_ellipse": self._cmd_select_ellipse,
+            "select_all": self._cmd_select_all,
+            "select_by_color": self._cmd_select_by_color,
+            "selection_modify": self._cmd_selection_modify,
             "select_none": self._cmd_select_none,
             "invert_selection": self._cmd_invert_selection,
             "clear_selection": self._cmd_clear_selection,
+            "fill": self._cmd_fill,
+            "fill_polygon": self._cmd_fill_polygon,
+            "stroke_selection": self._cmd_stroke_selection,
             "crop_to_selection": self._cmd_crop_to_selection,
             "autocrop": self._cmd_autocrop,
             "resize_canvas": self._cmd_resize_canvas,
+            "scale_image": self._cmd_scale_image,
+            "flatten_image": self._cmd_flatten_image,
+            "close_image": self._cmd_close_image,
             "file_load": self._cmd_file_load,
             "file_save": self._cmd_file_save,
             "apply_filter": self._cmd_apply_filter,
@@ -189,12 +205,17 @@ class MCPServer:
     # ------------------ Command Handlers ------------------
 
     def _display_image(self, img):
-        """Show a new or loaded image in GIMP's UI when one is available."""
+        """Show a new or loaded image in GIMP's UI when one is available.
+        Returns the created display id (or None in headless sessions)."""
         try:
             if Gimp.default_display() is not None:
-                Gimp.Display.new(img)
+                display = Gimp.Display.new(img)
+                if display is not None:
+                    self._displays.setdefault(img.get_id(), []).append(display.get_id())
+                    return display.get_id()
         except Exception as e:
             self.log(f"Could not display image {img.get_id()}: {e}")
+        return None
 
     def _cmd_ping(self, params):
         return {
@@ -223,7 +244,7 @@ class MCPServer:
     def _cmd_image_get(self, params):
         image_id = params.get("image_id")
         if image_id is not None:
-            img = Gimp.Image.get_by_id(int(image_id))
+            img = self._get_open_image(int(image_id))
         else:
             images = Gimp.get_images()
             img = images[0] if images else None
@@ -281,13 +302,15 @@ class MCPServer:
 
         self._display_image(img)
         Gimp.displays_flush()
+        display_id = self._displays.get(img.get_id(), [None])[-1]
         return {
             "status": "success",
             "result": {
                 "image_id": img.get_id(),
                 "layer_id": layer.get_id(),
                 "width": width,
-                "height": height
+                "height": height,
+                "display_id": display_id,
             }
         }
 
@@ -295,7 +318,7 @@ class MCPServer:
         image_id = params.get("image_id")
         if image_id is None:
             return {"status": "error", "message": "Missing 'image_id'"}
-        img = Gimp.Image.get_by_id(int(image_id))
+        img = self._get_open_image(int(image_id))
         if not img:
             return {"status": "error", "message": f"Image {image_id} not found"}
 
@@ -316,7 +339,7 @@ class MCPServer:
         image_id = params.get("image_id")
         if image_id is None:
             return {"status": "error", "message": "Missing 'image_id'"}
-        img = Gimp.Image.get_by_id(int(image_id))
+        img = self._get_open_image(int(image_id))
         if not img:
             return {"status": "error", "message": f"Image {image_id} not found"}
 
@@ -383,11 +406,42 @@ class MCPServer:
         Gimp.displays_flush()
         return {"status": "success"}
 
+    def _cmd_scale_layer(self, params):
+        layer_id = params.get("layer_id")
+        if layer_id is None:
+            return {"status": "error", "message": "Missing 'layer_id'"}
+        layer = Gimp.Item.get_by_id(int(layer_id))
+        if not layer or not hasattr(layer, "scale"):
+            return {"status": "error", "message": f"Layer {layer_id} not found"}
+        try:
+            width = int(params["width"])
+            height = int(params["height"])
+            local_origin = bool(params.get("local_origin", False))
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+
+        ok = layer.scale(width, height, local_origin)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "scaled": bool(ok),
+                "layer_id": layer.get_id(),
+                "width": layer.get_width(),
+                "height": layer.get_height(),
+                "local_origin": local_origin,
+            },
+        }
+
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")
         if image_id is None:
             return {"status": "error", "message": "Missing 'image_id'"}
-        img = Gimp.Image.get_by_id(int(image_id))
+        img = self._get_open_image(int(image_id))
         if not img:
             return {"status": "error", "message": f"Image {image_id} not found"}
 
@@ -410,10 +464,7 @@ class MCPServer:
 
         operation = params.get("operation", "REPLACE")
         try:
-            if isinstance(operation, int):
-                op = Gimp.ChannelOps(operation)
-            else:
-                op = getattr(Gimp.ChannelOps, str(operation).upper())
+            op = self._parse_op(operation)
         except (TypeError, ValueError, AttributeError):
             return {"status": "error", "message": f"Unknown selection operation: {operation}"}
 
@@ -421,8 +472,7 @@ class MCPServer:
             # GIMP 3's select_polygon also reads the context feather state.
             # Tool callers expect the feather parameter to be authoritative,
             # so clear any value left behind by earlier run_python/PDB calls.
-            Gimp.context_set_feather(False)
-            Gimp.context_set_feather_radius(0.0, 0.0)
+            self._reset_feather()
             # GIMP 3's GI signature says "segs:list", but the C API takes a
             # flat gdouble array. A list of Gimp.Vector2 crashes the plug-in.
             ok = img.select_polygon(op, flat)
@@ -482,16 +532,12 @@ class MCPServer:
 
         operation = params.get("operation", "REPLACE")
         try:
-            if isinstance(operation, int):
-                op = Gimp.ChannelOps(operation)
-            else:
-                op = getattr(Gimp.ChannelOps, str(operation).upper())
+            op = self._parse_op(operation)
         except (TypeError, ValueError, AttributeError):
             return {"status": "error", "message": f"Unknown selection operation: {operation}"}
 
         try:
-            Gimp.context_set_feather(False)
-            Gimp.context_set_feather_radius(0.0, 0.0)
+            self._reset_feather()
             ok = img.select_polygon(op, flat)
             feather = float(params.get("feather", 0.0))
             if feather > 0:
@@ -554,11 +600,22 @@ class MCPServer:
             },
         }
 
+    def _get_open_image(self, image_id):
+        # Gimp.Image.get_by_id() hands back a wrapper for any number, even one
+        # that was never an image, so only the open-image list is authoritative.
+        for img in Gimp.get_images():
+            if img.get_id() == image_id:
+                return img
+        return None
+
     def _resolve_image(self, params):
         image_id = params.get("image_id")
         if image_id is None:
             return None, {"status": "error", "message": "Missing 'image_id'"}
-        img = Gimp.Image.get_by_id(int(image_id))
+        try:
+            img = self._get_open_image(int(image_id))
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": f"Invalid image_id: {image_id!r}"}
         if not img:
             return None, {"status": "error", "message": f"Image {image_id} not found"}
         return img, None
@@ -566,6 +623,62 @@ class MCPServer:
     def _selection_bounds(self, img):
         bounds = Gimp.Selection.bounds(img)
         return bool(bounds[1]), int(bounds[2]), int(bounds[3]), int(bounds[4]), int(bounds[5])
+
+    # Gegl.Color.new() does not fail on malformed strings; it returns this
+    # fallback instead, so a parsed color is only trusted when it differs.
+    _COLOR_PARSE_FALLBACK = (0.0, 1.0, 1.0, 0.67)
+
+    def _parse_op(self, value):
+        if isinstance(value, Gimp.ChannelOps):
+            return value
+        if isinstance(value, int):
+            return Gimp.ChannelOps(value)
+        return getattr(Gimp.ChannelOps, str(value).upper())
+
+    def _parse_color(self, value):
+        if isinstance(value, Gegl.Color):
+            return value
+        if isinstance(value, str):
+            color = Gegl.Color.new(value)
+            rgba = color.get_rgba()
+            parsed = (rgba.red, rgba.green, rgba.blue, rgba.alpha)
+            if all(abs(a - b) < 1e-6 for a, b in zip(parsed, self._COLOR_PARSE_FALLBACK)):
+                raise ValueError(f"Unrecognised color: {value!r}")
+            return color
+        if isinstance(value, (list, tuple)) and len(value) in (3, 4):
+            rgba = [float(v) for v in value]
+            if len(rgba) == 3:
+                rgba.append(1.0)
+            if any(v < 0.0 or v > 1.0 for v in rgba):
+                raise ValueError("color components must be in 0.0-1.0")
+            color = Gegl.Color.new("black")
+            color.set_rgba(*rgba)
+            return color
+        raise ValueError("color must be a name, '#rrggbb', or [r, g, b(, a)] in 0.0-1.0")
+
+    def _layer_of_image(self, img, layer_id, required=True):
+        if layer_id is None:
+            if required:
+                return None, {"status": "error", "message": "Missing 'layer_id'"}
+            layers = img.get_layers()
+            if not layers:
+                return None, {"status": "error", "message": "Image has no layers"}
+            return layers[0], None
+        layer = Gimp.Item.get_by_id(int(layer_id))
+        if not layer:
+            return None, {"status": "error", "message": f"Layer {layer_id} not found"}
+        layer_img = layer.get_image()
+        if not layer_img or layer_img.get_id() != img.get_id():
+            return None, {"status": "error", "message": f"Layer {layer_id} does not belong to image {img.get_id()}"}
+        return layer, None
+
+    def _reset_feather(self):
+        # GIMP 3's select_polygon reads the context feather state.
+        Gimp.context_set_feather(False)
+        Gimp.context_set_feather_radius(0.0, 0.0)
+
+    def _image_is_open(self, image_id):
+        return any(img.get_id() == image_id for img in Gimp.get_images())
 
     def _cmd_select_none(self, params):
         img, err = self._resolve_image(params)
@@ -591,6 +704,145 @@ class MCPServer:
             },
         }
 
+    def _cmd_select_rectangle(self, params):
+        return self._cmd_select_shape(params, "rectangle")
+
+    def _cmd_select_ellipse(self, params):
+        return self._cmd_select_shape(params, "ellipse")
+
+    def _cmd_select_shape(self, params, kind):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            x = int(params["x"])
+            y = int(params["y"])
+            width = int(params["width"])
+            height = int(params["height"])
+            op = self._parse_op(params.get("operation", "REPLACE"))
+            feather = max(0.0, float(params.get("feather", 0.0)))
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid {kind} selection: {e}"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+
+        self._reset_feather()
+        select = img.select_rectangle if kind == "rectangle" else img.select_ellipse
+        try:
+            ok = select(op, x, y, width, height)
+            if feather > 0:
+                Gimp.Selection.feather(img, feather)
+        except Exception as e:
+            return {"status": "error", "message": f"{kind.title()} selection failed: {e}"}
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "shape": kind,
+                "selected": bool(ok),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_select_all(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = Gimp.Selection.all(img)
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_select_by_color(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=False)
+        if err:
+            return err
+        try:
+            color = self._parse_color(params.get("color"))
+            op = self._parse_op(params.get("operation", "REPLACE"))
+            threshold = float(params.get("threshold", Gimp.context_get_sample_threshold()))
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid color selection: {e}"}
+        threshold = min(1.0, max(0.0, threshold))
+
+        previous = Gimp.context_get_sample_threshold()
+        Gimp.context_set_sample_threshold(threshold)
+        try:
+            ok = img.select_color(op, layer, color)
+        except Exception as e:
+            return {"status": "error", "message": f"Color selection failed: {e}"}
+        finally:
+            Gimp.context_set_sample_threshold(previous)
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "threshold": threshold,
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_selection_modify(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        operation = str(params.get("operation", "GROW")).upper()
+        try:
+            amount = float(params.get("amount", 1))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "amount must be a number"}
+        if amount <= 0:
+            return {"status": "error", "message": "amount must be positive"}
+
+        modifiers = {
+            "GROW": (Gimp.Selection.grow, True),
+            "SHRINK": (Gimp.Selection.shrink, True),
+            "BORDER": (Gimp.Selection.border, True),
+            "FEATHER": (Gimp.Selection.feather, False),
+        }
+        if operation not in modifiers:
+            return {
+                "status": "error",
+                "message": f"Unknown selection operation: {operation} (use GROW, SHRINK, BORDER, or FEATHER)",
+            }
+        modifier, wants_int = modifiers[operation]
+        try:
+            ok = modifier(img, int(round(amount)) if wants_int else amount)
+        except Exception as e:
+            return {"status": "error", "message": f"{operation.title()} selection failed: {e}"}
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "operation": operation,
+                "amount": amount,
+                "modified": bool(ok),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
     def _cmd_clear_selection(self, params):
         img, err = self._resolve_image(params)
         if err:
@@ -609,6 +861,136 @@ class MCPServer:
         layer.edit_clear()
         Gimp.displays_flush()
         return {"status": "success", "result": {"cleared": True}}
+
+    def _cmd_fill(self, params):
+        drawable_id = params.get("layer_id")
+        if drawable_id is None:
+            return {"status": "error", "message": "Missing 'layer_id'"}
+        drawable = Gimp.Item.get_by_id(int(drawable_id))
+        if not drawable or not hasattr(drawable, "edit_fill"):
+            return {"status": "error", "message": f"Drawable {drawable_id} not found"}
+        img = drawable.get_image()
+        if not img:
+            return {"status": "error", "message": f"Drawable {drawable_id} is not attached to an image"}
+
+        try:
+            if params.get("color") is not None:
+                Gimp.context_set_foreground(self._parse_color(params["color"]))
+            fill_name = str(params.get("fill_type", "FOREGROUND")).upper()
+            fill_type = getattr(Gimp.FillType, fill_name)
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid fill arguments: {e}"}
+
+        in_selection = not Gimp.Selection.is_empty(img)
+        try:
+            ok = drawable.edit_fill(fill_type)
+        except Exception as e:
+            return {"status": "error", "message": f"Fill failed: {e}"}
+
+        result = {
+            "filled": bool(ok),
+            "scope": "selection" if in_selection else "layer",
+            "fill_type": fill_name,
+        }
+        if in_selection:
+            non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+            result["bounds"] = [x1, y1, x2, y2] if non_empty else None
+        Gimp.displays_flush()
+        return {"status": "success", "result": result}
+
+    def _cmd_fill_polygon(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=False)
+        if err:
+            return err
+        if params.get("color") is None:
+            return {"status": "error", "message": "Missing 'color'"}
+        try:
+            flat = self._parse_points(params.get("points"))
+            op = self._parse_op(params.get("operation", "REPLACE"))
+            feather = max(0.0, float(params.get("feather", 0.0)))
+            color = self._parse_color(params["color"])
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid polygon fill: {e}"}
+
+        keep = bool(params.get("keep_selection", False))
+        self._reset_feather()
+        Gimp.context_set_foreground(color)
+        try:
+            selected = img.select_polygon(op, flat)
+            if feather > 0:
+                Gimp.Selection.feather(img, feather)
+            filled = layer.edit_fill(Gimp.FillType.FOREGROUND)
+        except Exception as e:
+            return {"status": "error", "message": f"Polygon fill failed: {e}"}
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        if not keep:
+            Gimp.Selection.none(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(selected),
+                "filled": bool(filled),
+                "layer_id": layer.get_id(),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+                "feather": feather,
+                "kept_selection": keep,
+            },
+        }
+
+    def _cmd_stroke_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if Gimp.Selection.is_empty(img):
+            return {"status": "error", "message": "Selection is empty"}
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=False)
+        if err:
+            return err
+        try:
+            width = float(params.get("width", 2.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width must be a number"}
+        if width <= 0:
+            return {"status": "error", "message": "width must be positive"}
+        try:
+            if params.get("color") is not None:
+                Gimp.context_set_foreground(self._parse_color(params["color"]))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid stroke color: {e}"}
+
+        proc = Gimp.get_pdb().lookup_procedure("gimp-drawable-edit-stroke-selection")
+        if not proc:
+            return {"status": "error", "message": "gimp-drawable-edit-stroke-selection is not available"}
+
+        previous_width = Gimp.context_get_line_width()
+        Gimp.context_set_line_width(width)
+        try:
+            cfg = proc.create_config()
+            cfg.set_property("drawable", layer)
+            res = proc.run(cfg)
+            ok = res.index(0) == Gimp.PDBStatusType.SUCCESS
+        except Exception as e:
+            return {"status": "error", "message": f"Stroke failed: {e}"}
+        finally:
+            Gimp.context_set_line_width(previous_width)
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "stroked": bool(ok),
+                "width": width,
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
 
     def _cmd_crop_to_selection(self, params):
         img, err = self._resolve_image(params)
@@ -702,6 +1084,91 @@ class MCPServer:
             },
         }
 
+    def _cmd_scale_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            width = int(params["width"])
+            height = int(params["height"])
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+
+        ok = img.scale(width, height)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "scaled": bool(ok),
+                "width": img.get_width(),
+                "height": img.get_height(),
+            },
+        }
+
+    def _cmd_flatten_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            layer = img.flatten()
+        except Exception as e:
+            return {"status": "error", "message": f"Flatten failed: {e}"}
+        if not layer:
+            return {"status": "error", "message": "Flatten failed"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "flattened": True,
+                "layer_id": layer.get_id(),
+                "name": layer.get_name(),
+                "width": img.get_width(),
+                "height": img.get_height(),
+            },
+        }
+
+    def _cmd_close_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        image_id = img.get_id()
+
+        # GIMP only deletes an image once no display shows it, and only displays
+        # created by a plug-in may be deleted. Display ids are not discoverable,
+        # so they are tracked when this server creates them.
+        deleted = []
+        for display_id in self._displays.pop(image_id, []):
+            try:
+                display = Gimp.Display.get_by_id(int(display_id))
+                if display is not None and display.is_valid():
+                    display.delete()
+                    deleted.append(int(display_id))
+            except Exception as e:
+                self.log(f"Could not delete display {display_id}: {e}")
+        Gimp.displays_flush()
+
+        if self._image_is_open(image_id):
+            try:
+                Gimp.Image.get_by_id(image_id).delete()
+            except Exception as e:
+                self.log(f"Could not delete image {image_id}: {e}")
+            Gimp.displays_flush()
+
+        if self._image_is_open(image_id):
+            return {
+                "status": "error",
+                "message": (
+                    f"Image {image_id} is still open. GIMP 3 only lets a plug-in delete an image "
+                    "whose displays it created, so a tab opened by the user has to be closed in "
+                    "the GIMP UI."
+                ),
+            }
+        return {"status": "success", "result": {"closed": True, "deleted_displays": deleted}}
+
     def _cmd_file_load(self, params):
         file_path = params.get("path")
         if not file_path:
@@ -715,7 +1182,7 @@ class MCPServer:
         if not img:
             return {"status": "error", "message": f"Failed to load image: {file_path}"}
 
-        self._display_image(img)
+        display_id = self._display_image(img)
         Gimp.displays_flush()
         return {
             "status": "success",
@@ -723,7 +1190,8 @@ class MCPServer:
                 "image_id": img.get_id(),
                 "width": img.get_width(),
                 "height": img.get_height(),
-                "name": img.get_name()
+                "name": img.get_name(),
+                "display_id": display_id,
             }
         }
 
@@ -732,7 +1200,7 @@ class MCPServer:
         file_path = params.get("path")
         if image_id is None or not file_path:
             return {"status": "error", "message": "Missing image_id or path"}
-        img = Gimp.Image.get_by_id(int(image_id))
+        img = self._get_open_image(int(image_id))
         if not img:
             return {"status": "error", "message": f"Image {image_id} not found"}
 
@@ -798,7 +1266,11 @@ class MCPServer:
 
         # Check status (Gimp.PDBStatusType.SUCCESS is 3)
         if status != Gimp.PDBStatusType.SUCCESS:
-            err_msg = f"Procedure {proc_name} failed with status code {status}"
+            try:
+                status_name = Gimp.PDBStatusType(status).value_nick
+            except (TypeError, ValueError):
+                status_name = "unknown"
+            err_msg = f"Procedure {proc_name} failed with status {status} ({status_name})"
             if res.length() > 1:
                 err_msg += f": {res.index(1)}"
             return {"status": "error", "message": err_msg}
@@ -831,14 +1303,7 @@ class MCPServer:
         elif type_name == "GFile":
             return Gio.File.new_for_path(str(val))
         elif type_name == "GeglColor":
-            if isinstance(val, str):
-                return Gegl.Color.new(val)
-            elif isinstance(val, (list, tuple)) and len(val) >= 3:
-                c = Gegl.Color.new("black")
-                alpha = float(val[3]) if len(val) > 3 else 1.0
-                c.set_rgba(float(val[0]), float(val[1]), float(val[2]), alpha)
-                return c
-            return val
+            return self._parse_color(val)
         return val
 
     def _serialize_val(self, val):

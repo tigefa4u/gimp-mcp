@@ -141,11 +141,22 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_layer_opacity` | Adjust opacity (0.0 - 100.0) of a layer |
 | `gimp_remove_layer` | Delete a layer from an image |
 | `gimp_scale_layer` | Scale a single layer to new pixel dimensions |
+| `gimp_resize_layer` | Resize a layer and offset its content |
+| `gimp_resize_layer_to_image` | Resize a layer to cover the whole canvas |
+| `gimp_flip_layer` | Flip a layer horizontally or vertically in place |
+| `gimp_rotate_layer` | Rotate a layer 90°, 180°, or 270° |
+| `gimp_offset_layer` | Offset a layer's content (transparent, wrap-around, or color fill) |
+| `gimp_duplicate_layer` | Duplicate a layer directly above the source |
+| `gimp_set_layer_name` | Rename a layer |
+| `gimp_add_layer_mask` | Add a white/black/alpha/selection/copy layer mask |
+| `gimp_remove_layer_mask` | Remove a layer mask, applying or discarding it |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |
 | `gimp_select_rectangle` | Select a rectangle (REPLACE/ADD/SUBTRACT/INTERSECT, optional feather) |
 | `gimp_select_ellipse` | Select an ellipse inside a bounding box |
+| `gimp_select_round_rectangle` | Select a rectangle with rounded corners |
+| `gimp_select_contiguous` | Fuzzy-select the connected region at a point |
 | `gimp_select_all` | Select the whole canvas |
 | `gimp_select_by_color` | Select pixels matching a color, with a tolerance threshold |
 | `gimp_modify_selection` | Grow, shrink, border, or feather the current selection |
@@ -160,6 +171,9 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_resize_canvas` | Resize the canvas and move layers by an offset |
 | `gimp_scale_image` | Scale the whole image to new pixel dimensions |
 | `gimp_flatten_image` | Merge every visible layer into one |
+| `gimp_merge_visible_layers` | Flatten visible layers with a chosen merge type |
+| `gimp_merge_down` | Merge a layer into the one below |
+| `gimp_duplicate_image` | Duplicate a whole image into a new view |
 | `gimp_close_image` | Close an image the server opened (user-opened tabs must be closed in GIMP) |
 | `gimp_open_file` | Open an existing image file from disk |
 | `gimp_save_image` | Save/export image to PNG, JPEG, TIFF, or XCF |

@@ -729,6 +729,161 @@ def gimp_scale_layer(layer_id: int, width: int, height: int, local_origin: bool 
     })
 
 
+@mcp.tool()
+def gimp_resize_layer(layer_id: int, width: int, height: int, offset_x: int = 0, offset_y: int = 0) -> str:
+    """Resize a layer to new dimensions, moving its content by the given offsets."""
+    return execute_cmd("layer_resize", {
+        "layer_id": layer_id,
+        "width": width,
+        "height": height,
+        "offset_x": offset_x,
+        "offset_y": offset_y,
+    })
+
+
+@mcp.tool()
+def gimp_resize_layer_to_image(layer_id: int) -> str:
+    """Resize a layer so it covers the whole image canvas."""
+    return execute_cmd("layer_resize_to_image", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_flip_layer(layer_id: int, direction: str = "HORIZONTAL") -> str:
+    """Flip a layer in place. direction: HORIZONTAL or VERTICAL. Clear the selection first."""
+    return execute_cmd("layer_flip", {"layer_id": layer_id, "direction": direction})
+
+
+@mcp.tool()
+def gimp_rotate_layer(layer_id: int, degrees: int = 90) -> str:
+    """Rotate a layer in place. degrees: 90, 180, or 270. Clear the selection first."""
+    return execute_cmd("layer_rotate", {"layer_id": layer_id, "degrees": degrees})
+
+
+@mcp.tool()
+def gimp_offset_layer(layer_id: int, offset_x: int = 0, offset_y: int = 0, wrap: str = "TRANSPARENT", color: Any = None) -> str:
+    """Move a layer's content by an offset.
+    wrap: TRANSPARENT, WRAP_AROUND, or COLOR (fill the gap with `color`, default black).
+    """
+    params = {
+        "layer_id": layer_id,
+        "offset_x": offset_x,
+        "offset_y": offset_y,
+        "wrap": wrap,
+    }
+    if color is not None:
+        params["color"] = color
+    return execute_cmd("layer_offset", params)
+
+
+@mcp.tool()
+def gimp_duplicate_layer(layer_id: int, name: Optional[str] = None) -> str:
+    """Duplicate a layer, inserting the copy directly above the source."""
+    params = {"layer_id": layer_id}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("layer_duplicate", params)
+
+
+@mcp.tool()
+def gimp_set_layer_name(layer_id: int, name: str) -> str:
+    """Rename a layer."""
+    return execute_cmd("layer_set_name", {"layer_id": layer_id, "name": name})
+
+
+@mcp.tool()
+def gimp_add_layer_mask(layer_id: int, mask_type: str = "WHITE") -> str:
+    """Add a layer mask.
+    mask_type: WHITE, BLACK, ALPHA, ALPHA_TRANSFER, SELECTION, or COPY (CHANNEL is unsupported).
+    """
+    return execute_cmd("layer_add_mask", {"layer_id": layer_id, "mask_type": mask_type})
+
+
+@mcp.tool()
+def gimp_remove_layer_mask(layer_id: int, mode: str = "APPLY") -> str:
+    """Remove a layer mask, applying it to the layer (APPLY) or dropping it (DISCARD)."""
+    return execute_cmd("layer_remove_mask", {"layer_id": layer_id, "mode": mode})
+
+
+@mcp.tool()
+def gimp_select_round_rectangle(
+    image_id: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    corner_radius_x: float = 0.0,
+    corner_radius_y: float = 0.0,
+    operation: str = "REPLACE",
+    feather: float = 0.0,
+) -> str:
+    """Select a rectangle with rounded corners (radii in pixels)."""
+    return execute_cmd("select_round_rectangle", {
+        "image_id": image_id,
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
+        "corner_radius_x": corner_radius_x,
+        "corner_radius_y": corner_radius_y,
+        "operation": operation,
+        "feather": feather,
+    })
+
+
+@mcp.tool()
+def gimp_select_contiguous(
+    image_id: int,
+    x: int,
+    y: int,
+    layer_id: Optional[int] = None,
+    threshold: Optional[float] = None,
+    sample_merged: bool = False,
+    operation: str = "REPLACE",
+    feather: float = 0.0,
+) -> str:
+    """Select the connected region of similar color at (x, y) — the fuzzy/contiguous select.
+    threshold: 0.0-1.0 tolerance; omit to use GIMP's current sample threshold.
+    sample_merged: match against all visible layers, not just the given layer.
+    """
+    params = {
+        "image_id": image_id,
+        "x": x,
+        "y": y,
+        "sample_merged": sample_merged,
+        "operation": operation,
+        "feather": feather,
+    }
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    if threshold is not None:
+        params["threshold"] = threshold
+    return execute_cmd("select_contiguous", params)
+
+
+@mcp.tool()
+def gimp_merge_visible_layers(image_id: int, merge_type: str = "EXPAND_AS_NECESSARY") -> str:
+    """Merge every visible layer into one.
+    merge_type: EXPAND_AS_NECESSARY, CLIP_TO_IMAGE, CLIP_TO_BOTTOM_LAYER, or FLATTEN_IMAGE.
+    """
+    return execute_cmd("merge_visible_layers", {"image_id": image_id, "merge_type": merge_type})
+
+
+@mcp.tool()
+def gimp_merge_down(image_id: int, layer_id: int, merge_type: str = "EXPAND_AS_NECESSARY") -> str:
+    """Merge a layer into the one below it."""
+    return execute_cmd("merge_down", {
+        "image_id": image_id,
+        "layer_id": layer_id,
+        "merge_type": merge_type,
+    })
+
+
+@mcp.tool()
+def gimp_duplicate_image(image_id: int) -> str:
+    """Duplicate a whole image (all layers) into a new view."""
+    return execute_cmd("duplicate_image", {"image_id": image_id})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

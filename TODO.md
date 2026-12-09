@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **39 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **53 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -13,11 +13,15 @@ through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 ```
 status, list_images, get_image, create_image, list_layers, create_layer,
 set_layer_visibility, set_layer_opacity, remove_layer, layer_scale,
+layer_resize, layer_resize_to_image, layer_flip, layer_rotate, layer_offset,
+layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
 select_polygon, select_freehand, select_foreground, select_rectangle,
-select_ellipse, select_all, select_by_color, selection_modify, select_none,
+select_ellipse, select_round_rectangle, select_all, select_by_color,
+select_contiguous, selection_modify, select_none,
 invert_selection, clear_selection, fill, fill_polygon, stroke_selection,
 crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
-close_image, open_file, save_image, apply_filter,
+merge_visible_layers, merge_down, duplicate_image, close_image,
+open_file, save_image, apply_filter,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display, call_api
 ```
 
@@ -30,12 +34,12 @@ discoverable, crash-resistant first-class tools.
 ### 1. Image lifecycle and transforms
 
 - [x] Scale image (`gimp-image-scale`)
-- [ ] Resize image / print size (`gimp-image-resize`)
+- [x] Resize image / print size (`gimp-image-resize`, exposed as `resize_canvas`)
 - [ ] Set/get resolution and unit (`gimp-image-set-resolution`, `gimp-image-get-resolution`, `gimp-image-set-unit`)
-- [ ] Duplicate image
+- [x] Duplicate image
 - [x] Close/delete image (`gimp_close_image`: deletes the displays the server created first; user-opened tabs cannot be closed through the PDB)
 - [x] Flatten image (`gimp-image-flatten`)
-- [ ] Merge visible layers (`gimp-image-merge-visible-layers`)
+- [x] Merge visible layers (`gimp-image-merge-visible-layers`)
 - [ ] Resize image to layers/content (`gimp-image-resize-to-layers`)
 - [ ] Convert color mode: RGB, grayscale, indexed (`gimp-image-convert-*`)
 - [ ] Set precision and dither matrix (`gimp-image-set-precision`, `gimp-image-convert-set-dither-matrix`)
@@ -51,14 +55,18 @@ discoverable, crash-resistant first-class tools.
 ### 2. Layers and items
 
 - [x] Scale layer (`gimp-layer-scale`)
-- [ ] Resize layer / resize to image size (`gimp-layer-resize`, `gimp-layer-resize-to-image-size`)
-- [ ] Rotate/flip/shear/offset layer or item (`gimp-item-transform-*`, `gimp-drawable-offset`)
-- [ ] Transform with matrix/2D/perspective
-- [ ] Layer masks: create, add, remove, apply, edit, show, from mask
+- [x] Resize layer / resize to image size (`gimp-layer-resize`, `gimp-layer-resize-to-image-size`)
+- [x] Rotate/flip/offset layer (`gimp-item-transform-rotate-simple`, `-flip-simple`, `gimp-drawable-offset`)
+- [ ] Shear layer and matrix/2D/perspective transforms (`gimp-item-transform-*`)
+- [x] Layer masks: create, add, remove, apply or discard
+- [ ] Edit/show layer masks, mask from channel
 - [ ] Layer groups: create, merge, expand/collapse
-- [ ] Duplicate/copy layer; new layer from drawable/visible/mask
-- [ ] Merge down / merge group / flatten group
-- [ ] Set layer name, color tag, tattoo, offsets, composite mode/space, blend space
+- [x] Duplicate layer
+- [ ] New layer from drawable/visible/mask
+- [x] Merge down (merge a layer into the one below)
+- [ ] Merge group / flatten group
+- [x] Set layer name
+- [ ] Set layer color tag, tattoo, composite mode/space, blend space
 - [ ] Locks: alpha, content, position, visibility
 - [ ] Add/remove alpha channel
 - [ ] Link layers (GIMP 3.2): create, set/get file, MIME type
@@ -84,10 +92,8 @@ discoverable, crash-resistant first-class tools.
 
 ### 4. Selections
 
-- [x] Rectangle and ellipse selection
-- [ ] Rounded rectangle selection
-- [x] Select all and select by color
-- [ ] Contiguous/fuzzy select
+- [x] Rectangle, ellipse, and rounded rectangle selection
+- [x] Select all, select by color, and contiguous/fuzzy select
 - [x] Grow, shrink, border, and feather selection
 - [ ] Sharpen and flood selection (`gimp-selection-sharpen`, `gimp-selection-flood`)
 - [ ] Save/load selection to channel
@@ -226,6 +232,7 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp_run_python` can call unsafe APIs and crash the plug-in process.
 - GIMP 3 exposes no PDB undo/redo procedure, so undo/redo cannot be a first-class tool.
 - `gimp_close_image` only closes images whose display the plug-in created; a tab opened by the user must be closed in the GIMP UI.
+- `gimp_rotate_layer` and `gimp_flip_layer` refuse an active selection, because GIMP would transform it into a floating selection instead of the layer.
 - `Gimp.Image.get_by_id()` returns a wrapper for unknown ids, so every image id is validated against the open-image list.
 - `Gegl.Color.new()` silently returns a cyan fallback for unparsable strings; colors are validated against that fallback.
 - No generic file-export-options support beyond GIMP's `file_save` dispatch.
@@ -233,13 +240,13 @@ These are not GIMP features, but they block reliable coverage.
 
 ## Suggested priority
 
-1. **P0**: layer resize/transforms, layer masks, contiguous select, export-options, generic array conversion (undo/redo has no PDB entry in GIMP 3).
+1. **P0**: layer mask editing/show, export-options, generic array conversion (undo/redo has no PDB entry in GIMP 3).
 2. **P1**: text, paths, channels, color operations, file format options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix
 
-Top-level procedure families in GIMP 3.2.6 (count of procedures):
+Top-level procedure families in GIMP 3.2.8 (count of procedures):
 
 | Family | Count | Examples |
 |---|---:|---|

@@ -165,13 +165,24 @@ class MCPServer:
             "layer_set_visible": self._cmd_layer_set_visible,
             "layer_set_opacity": self._cmd_layer_set_opacity,
             "layer_scale": self._cmd_scale_layer,
+            "layer_resize": self._cmd_resize_layer,
+            "layer_resize_to_image": self._cmd_resize_layer_to_image,
+            "layer_flip": self._cmd_flip_layer,
+            "layer_rotate": self._cmd_rotate_layer,
+            "layer_offset": self._cmd_offset_layer,
+            "layer_duplicate": self._cmd_duplicate_layer,
+            "layer_set_name": self._cmd_set_layer_name,
+            "layer_add_mask": self._cmd_add_layer_mask,
+            "layer_remove_mask": self._cmd_remove_layer_mask,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
             "select_rectangle": self._cmd_select_rectangle,
             "select_ellipse": self._cmd_select_ellipse,
+            "select_round_rectangle": self._cmd_select_round_rectangle,
             "select_all": self._cmd_select_all,
             "select_by_color": self._cmd_select_by_color,
+            "select_contiguous": self._cmd_select_contiguous,
             "selection_modify": self._cmd_selection_modify,
             "select_none": self._cmd_select_none,
             "invert_selection": self._cmd_invert_selection,
@@ -184,6 +195,9 @@ class MCPServer:
             "resize_canvas": self._cmd_resize_canvas,
             "scale_image": self._cmd_scale_image,
             "flatten_image": self._cmd_flatten_image,
+            "merge_visible_layers": self._cmd_merge_visible_layers,
+            "merge_down": self._cmd_merge_down,
+            "duplicate_image": self._cmd_duplicate_image,
             "close_image": self._cmd_close_image,
             "file_load": self._cmd_file_load,
             "file_save": self._cmd_file_save,
@@ -437,6 +451,251 @@ class MCPServer:
             },
         }
 
+    def _cmd_resize_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            width = int(params["width"])
+            height = int(params["height"])
+            offset_x = int(params.get("offset_x", 0))
+            offset_y = int(params.get("offset_y", 0))
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width, height, offset_x, and offset_y must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+
+        ok = layer.resize(width, height, offset_x, offset_y)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "resized": bool(ok),
+                "layer_id": layer.get_id(),
+                "width": layer.get_width(),
+                "height": layer.get_height(),
+                "offset_x": offset_x,
+                "offset_y": offset_y,
+            },
+        }
+
+    def _cmd_resize_layer_to_image(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        ok = layer.resize_to_image_size()
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "resized": bool(ok),
+                "layer_id": layer.get_id(),
+                "width": layer.get_width(),
+                "height": layer.get_height(),
+            },
+        }
+
+    def _cmd_flip_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        direction = str(params.get("direction", "HORIZONTAL")).upper()
+        try:
+            orientation = getattr(Gimp.OrientationType, direction)
+        except AttributeError:
+            return {"status": "error", "message": f"Unknown direction: {direction} (use HORIZONTAL or VERTICAL)"}
+        if not Gimp.Selection.is_empty(layer.get_image()):
+            return {
+                "status": "error",
+                "message": "Clear the selection first: GIMP would flip it as a floating selection.",
+            }
+
+        try:
+            flipped = layer.transform_flip_simple(orientation, True, 0.0)
+        except Exception as e:
+            return {"status": "error", "message": f"Flip failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "flipped": True,
+                "direction": direction,
+                "layer_id": layer.get_id(),
+                "result_item_id": flipped.get_id() if flipped is not None else None,
+            },
+        }
+
+    def _cmd_rotate_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            degrees = int(params.get("degrees", 90))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "degrees must be 90, 180, or 270"}
+        rotation = {90: "DEGREES90", 180: "DEGREES180", 270: "DEGREES270"}.get(abs(degrees))
+        if not rotation:
+            return {"status": "error", "message": "degrees must be 90, 180, or 270"}
+        if not Gimp.Selection.is_empty(layer.get_image()):
+            return {
+                "status": "error",
+                "message": "Clear the selection first: GIMP would rotate it as a floating selection.",
+            }
+
+        try:
+            rotated = layer.transform_rotate_simple(getattr(Gimp.RotationType, rotation), True, 0.0, 0.0)
+        except Exception as e:
+            return {"status": "error", "message": f"Rotate failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "rotated": True,
+                "degrees": degrees,
+                "layer_id": layer.get_id(),
+                "width": layer.get_width(),
+                "height": layer.get_height(),
+                "result_item_id": rotated.get_id() if rotated is not None else None,
+            },
+        }
+
+    def _cmd_offset_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            offset_x = int(params.get("offset_x", params.get("x", 0)))
+            offset_y = int(params.get("offset_y", params.get("y", 0)))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "offset_x and offset_y must be integers"}
+        wrap = str(params.get("wrap", "TRANSPARENT")).upper()
+        try:
+            offset_type = getattr(Gimp.OffsetType, wrap)
+            fill_color = self._parse_color(params["color"]) if params.get("color") is not None else Gegl.Color.new("black")
+        except AttributeError:
+            return {"status": "error", "message": f"Unknown wrap mode: {wrap} (use TRANSPARENT, WRAP_AROUND, or COLOR)"}
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        # Gimp.Drawable.offset(wrap_around, fill_type, color, offset_x, offset_y)
+        wrap_around = wrap == "WRAP_AROUND"
+
+        ok = layer.offset(wrap_around, offset_type, fill_color, offset_x, offset_y)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "offset": bool(ok),
+                "layer_id": layer.get_id(),
+                "offset_x": offset_x,
+                "offset_y": offset_y,
+                "wrap": wrap,
+            },
+        }
+
+    def _cmd_duplicate_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        img = layer.get_image()
+        try:
+            res = self._pdb_run("gimp-layer-copy", layer=layer)
+            copy = res.index(1)
+        except Exception as e:
+            return {"status": "error", "message": f"Duplicate failed: {e}"}
+
+        name = params.get("name")
+        if name:
+            copy.set_name(str(name))
+        position = 0
+        for index, candidate in enumerate(img.get_layers()):
+            if candidate.get_id() == layer.get_id():
+                position = index
+                break
+        img.insert_layer(copy, None, position)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": copy.get_id(),
+                "name": copy.get_name(),
+                "width": copy.get_width(),
+                "height": copy.get_height(),
+                "position": position,
+                "source_layer_id": layer.get_id(),
+            },
+        }
+
+    def _cmd_set_layer_name(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        name = params.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return {"status": "error", "message": "name must be a non-empty string"}
+        layer.set_name(name)
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"layer_id": layer.get_id(), "name": layer.get_name()}}
+
+    def _cmd_add_layer_mask(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if layer.get_mask() is not None:
+            return {"status": "error", "message": f"Layer {layer.get_id()} already has a mask"}
+        mask_name = str(params.get("mask_type", "WHITE")).upper()
+        if mask_name == "CHANNEL":
+            return {"status": "error", "message": "CHANNEL masks need a channel source and are not supported yet"}
+        try:
+            mask_type = getattr(Gimp.AddMaskType, mask_name)
+        except AttributeError:
+            return {
+                "status": "error",
+                "message": f"Unknown mask type: {mask_name} (use WHITE, BLACK, ALPHA, ALPHA_TRANSFER, SELECTION, or COPY)",
+            }
+        try:
+            mask = layer.create_mask(mask_type)
+            if not mask or not layer.add_mask(mask):
+                return {"status": "error", "message": f"Could not add a {mask_name} mask to layer {layer.get_id()}"}
+        except Exception as e:
+            return {"status": "error", "message": f"Add mask failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": layer.get_id(),
+                "mask_id": mask.get_id(),
+                "mask_type": mask_name,
+                "width": mask.get_width(),
+                "height": mask.get_height(),
+            },
+        }
+
+    def _cmd_remove_layer_mask(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        mask = layer.get_mask()
+        if mask is None:
+            return {"status": "error", "message": f"Layer {layer.get_id()} has no mask"}
+        mode_name = str(params.get("mode", "APPLY")).upper()
+        try:
+            mode = getattr(Gimp.MaskApplyMode, mode_name)
+        except AttributeError:
+            return {"status": "error", "message": f"Unknown mask mode: {mode_name} (use APPLY or DISCARD)"}
+        ok = layer.remove_mask(mode)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "removed": bool(ok),
+                "mode": mode_name,
+                "layer_id": layer.get_id(),
+                "mask_left": layer.get_mask() is not None,
+            },
+        }
+
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")
         if image_id is None:
@@ -680,6 +939,37 @@ class MCPServer:
     def _image_is_open(self, image_id):
         return any(img.get_id() == image_id for img in Gimp.get_images())
 
+    def _layer_by_id(self, layer_id):
+        if layer_id is None:
+            return None, {"status": "error", "message": "Missing 'layer_id'"}
+        try:
+            layer = Gimp.Item.get_by_id(int(layer_id))
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": f"Invalid layer_id: {layer_id!r}"}
+        if not layer or not hasattr(layer, "get_image"):
+            return None, {"status": "error", "message": f"Layer {layer_id} not found"}
+        img = layer.get_image()
+        if not img:
+            return None, {"status": "error", "message": f"Layer {layer_id} is not attached to an image"}
+        return layer, None
+
+    def _pdb_run(self, proc_name, **props):
+        proc = Gimp.get_pdb().lookup_procedure(proc_name)
+        if not proc:
+            raise RuntimeError(f"Procedure not found: {proc_name}")
+        cfg = proc.create_config()
+        for key, value in props.items():
+            cfg.set_property(key, value)
+        res = proc.run(cfg)
+        status = res.index(0)
+        if status != Gimp.PDBStatusType.SUCCESS:
+            try:
+                status_name = Gimp.PDBStatusType(status).value_nick
+            except (TypeError, ValueError):
+                status_name = "unknown"
+            raise RuntimeError(f"{proc_name} failed with status {status} ({status_name})")
+        return res
+
     def _cmd_select_none(self, params):
         img, err = self._resolve_image(params)
         if err:
@@ -744,6 +1034,104 @@ class MCPServer:
             "result": {
                 "shape": kind,
                 "selected": bool(ok),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_select_round_rectangle(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            x = int(params["x"])
+            y = int(params["y"])
+            width = int(params["width"])
+            height = int(params["height"])
+            radius_x = float(params.get("corner_radius_x", params.get("radius", 0)))
+            radius_y = float(params.get("corner_radius_y", params.get("radius", 0)))
+            op = self._parse_op(params.get("operation", "REPLACE"))
+            feather = max(0.0, float(params.get("feather", 0.0)))
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid rounded rectangle selection: {e}"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+        if radius_x < 0 or radius_y < 0:
+            return {"status": "error", "message": "corner radii must not be negative"}
+
+        self._reset_feather()
+        try:
+            ok = img.select_round_rectangle(op, x, y, width, height, radius_x, radius_y)
+            if feather > 0:
+                Gimp.Selection.feather(img, feather)
+        except Exception as e:
+            return {"status": "error", "message": f"Rounded rectangle selection failed: {e}"}
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "shape": "round_rectangle",
+                "selected": bool(ok),
+                "corner_radius_x": radius_x,
+                "corner_radius_y": radius_y,
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_select_contiguous(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=False)
+        if err:
+            return err
+        try:
+            x = int(params["x"])
+            y = int(params["y"])
+            op = self._parse_op(params.get("operation", "REPLACE"))
+            feather = max(0.0, float(params.get("feather", 0.0)))
+            threshold = params.get("threshold")
+            if threshold is not None:
+                threshold = min(1.0, max(0.0, float(threshold)))
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid contiguous selection: {e}"}
+
+        previous_threshold = Gimp.context_get_sample_threshold()
+        previous_merged = Gimp.context_get_sample_merged()
+        try:
+            if threshold is not None:
+                Gimp.context_set_sample_threshold(threshold)
+            Gimp.context_set_sample_merged(bool(params.get("sample_merged", False)))
+            self._reset_feather()
+            self._pdb_run(
+                "gimp-image-select-contiguous-color",
+                image=img, operation=op, drawable=layer, x=x, y=y,
+            )
+            if feather > 0:
+                Gimp.Selection.feather(img, feather)
+        except Exception as e:
+            return {"status": "error", "message": f"Contiguous selection failed: {e}"}
+        finally:
+            Gimp.context_set_sample_threshold(previous_threshold)
+            Gimp.context_set_sample_merged(previous_merged)
+
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": True,
+                "x": x,
+                "y": y,
+                "threshold": threshold,
+                "sample_merged": bool(params.get("sample_merged", False)),
                 "non_empty": non_empty,
                 "bounds": [x1, y1, x2, y2] if non_empty else None,
             },
@@ -1128,6 +1516,95 @@ class MCPServer:
                 "name": layer.get_name(),
                 "width": img.get_width(),
                 "height": img.get_height(),
+            },
+        }
+
+    def _cmd_merge_visible_layers(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        merge_name = str(params.get("merge_type", "EXPAND_AS_NECESSARY")).upper()
+        try:
+            merge_type = getattr(Gimp.MergeType, merge_name)
+        except AttributeError:
+            return {
+                "status": "error",
+                "message": f"Unknown merge type: {merge_name} (use EXPAND_AS_NECESSARY, CLIP_TO_IMAGE, CLIP_TO_BOTTOM_LAYER, or FLATTEN_IMAGE)",
+            }
+        try:
+            merged = img.merge_visible_layers(merge_type)
+        except Exception as e:
+            return {"status": "error", "message": f"Merge failed: {e}"}
+        if not merged:
+            return {"status": "error", "message": "Merge produced no layer"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "merged": True,
+                "layer_id": merged.get_id(),
+                "name": merged.get_name(),
+                "width": merged.get_width(),
+                "height": merged.get_height(),
+                "merge_type": merge_name,
+            },
+        }
+
+    def _cmd_merge_down(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=True)
+        if err:
+            return err
+        merge_name = str(params.get("merge_type", "EXPAND_AS_NECESSARY")).upper()
+        try:
+            merge_type = getattr(Gimp.MergeType, merge_name)
+        except AttributeError:
+            return {
+                "status": "error",
+                "message": f"Unknown merge type: {merge_name} (use EXPAND_AS_NECESSARY, CLIP_TO_IMAGE, CLIP_TO_BOTTOM_LAYER, or FLATTEN_IMAGE)",
+            }
+        try:
+            merged = img.merge_down(layer, merge_type)
+        except Exception as e:
+            return {"status": "error", "message": f"Merge down failed: {e}"}
+        if not merged:
+            return {"status": "error", "message": "Merge down produced no layer (is there a layer below?)"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "merged": True,
+                "layer_id": merged.get_id(),
+                "name": merged.get_name(),
+                "width": merged.get_width(),
+                "height": merged.get_height(),
+                "merge_type": merge_name,
+            },
+        }
+
+    def _cmd_duplicate_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            copy = img.duplicate()
+        except Exception as e:
+            return {"status": "error", "message": f"Duplicate failed: {e}"}
+        if not copy:
+            return {"status": "error", "message": "Duplicate failed"}
+        display_id = self._display_image(copy)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "image_id": copy.get_id(),
+                "name": copy.get_name(),
+                "width": copy.get_width(),
+                "height": copy.get_height(),
+                "display_id": display_id,
+                "source_image_id": img.get_id(),
             },
         }
 

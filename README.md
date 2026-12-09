@@ -150,6 +150,13 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_layer_name` | Rename a layer |
 | `gimp_add_layer_mask` | Add a white/black/alpha/selection/copy layer mask |
 | `gimp_remove_layer_mask` | Remove a layer mask, applying or discarding it |
+| `gimp_set_mask_visibility` | Show or hide a layer's mask on the canvas |
+| `gimp_set_mask_editing` | Switch the paint target between layer and mask |
+| `gimp_raise_layer` | Move a layer one step up |
+| `gimp_lower_layer` | Move a layer one step down |
+| `gimp_reorder_layer` | Move a layer to an absolute stack position |
+| `gimp_add_alpha` | Add an alpha channel to a layer |
+| `gimp_remove_alpha` | Flatten a layer to drop its alpha channel |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

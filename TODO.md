@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **56 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **63 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -15,6 +15,8 @@ status, list_images, get_image, create_image, list_layers, create_layer,
 set_layer_visibility, set_layer_opacity, remove_layer, layer_scale,
 layer_resize, layer_resize_to_image, layer_flip, layer_rotate, layer_offset,
 layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
+layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
+layer_add_alpha, layer_remove_alpha,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -50,7 +52,7 @@ discoverable, crash-resistant first-class tools.
 - [ ] Undo groups, undo enable/disable, redo (`gimp-image-undo-*`)
 - [ ] Selected layers/drawables/channels/paths setters and getters
 - [ ] Default new-layer mode/name; image color picker
-- [ ] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
+- [x] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
 - [ ] Import/export paths from file
 
 ### 2. Layers and items
@@ -60,7 +62,8 @@ discoverable, crash-resistant first-class tools.
 - [x] Rotate/flip/offset layer (`gimp-item-transform-rotate-simple`, `-flip-simple`, `gimp-drawable-offset`)
 - [ ] Shear layer and matrix/2D/perspective transforms (`gimp-item-transform-*`)
 - [x] Layer masks: create, add, remove, apply or discard
-- [ ] Edit/show layer masks, mask from channel
+- [x] Edit/show layer masks (`gimp_set_mask_editing`, `gimp_set_mask_visibility`)
+- [ ] Mask from channel
 - [ ] Layer groups: create, merge, expand/collapse
 - [x] Duplicate layer
 - [ ] New layer from drawable/visible/mask
@@ -69,7 +72,7 @@ discoverable, crash-resistant first-class tools.
 - [x] Set layer name
 - [ ] Set layer color tag, tattoo, composite mode/space, blend space
 - [ ] Locks: alpha, content, position, visibility
-- [ ] Add/remove alpha channel
+- [x] Add/remove alpha channel (`gimp_add_alpha`, `gimp_remove_alpha`)
 - [ ] Link layers (GIMP 3.2): create, set/get file, MIME type
 - [ ] Vector layers (GIMP 3.2): create, update, fill/stroke settings, path
 - [ ] Floating selection: anchor, attach, remove, to layer
@@ -229,6 +232,7 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp_run_python` can call unsafe APIs and crash the plug-in process.
 - GIMP 3 exposes no PDB undo/redo procedure, so undo/redo cannot be a first-class tool.
 - `gimp_close_image` only closes images whose display the plug-in created; a tab opened by the user must be closed in the GIMP UI.
+- `gimp_set_mask_editing` only redirects the interactive paint tools; direct drawable calls (`gimp_fill`, `stroke_selection`) still act on the drawable passed in. A layer without a mask reports `edit_mask: false`.
 - `gimp_rotate_layer` and `gimp_flip_layer` refuse an active selection, because GIMP would transform it into a floating selection instead of the layer.
 - `Gimp.Image.get_by_id()` returns a wrapper for unknown ids, so every image id is validated against the open-image list.
 - `Gegl.Color.new()` silently returns a cyan fallback for unparsable strings; colors are validated against that fallback.
@@ -238,7 +242,7 @@ These are not GIMP features, but they block reliable coverage.
 
 ## Suggested priority
 
-1. **P0**: layer mask editing/show, generic array conversion (undo/redo has no PDB entry in GIMP 3).
+1. **P0**: generic array conversion for `gimp_execute_pdb` (undo/redo has no PDB entry in GIMP 3).
 2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 

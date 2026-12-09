@@ -174,6 +174,13 @@ class MCPServer:
             "layer_set_name": self._cmd_set_layer_name,
             "layer_add_mask": self._cmd_add_layer_mask,
             "layer_remove_mask": self._cmd_remove_layer_mask,
+            "layer_mask_show": self._cmd_set_mask_visibility,
+            "layer_mask_edit": self._cmd_set_mask_editing,
+            "layer_raise": self._cmd_raise_layer,
+            "layer_lower": self._cmd_lower_layer,
+            "layer_reorder": self._cmd_reorder_layer,
+            "layer_add_alpha": self._cmd_add_alpha,
+            "layer_remove_alpha": self._cmd_remove_alpha,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -271,17 +278,7 @@ class MCPServer:
 
         f = img.get_file()
         file_path = f.get_path() if f else None
-        layers = [
-            {
-                "id": l.get_id(),
-                "name": l.get_name(),
-                "width": l.get_width(),
-                "height": l.get_height(),
-                "opacity": l.get_opacity(),
-                "visible": l.get_visible(),
-            }
-            for l in img.get_layers()
-        ]
+        layers = [self._layer_info(l) for l in img.get_layers()]
 
         return {
             "status": "success",
@@ -339,18 +336,23 @@ class MCPServer:
         if not img:
             return {"status": "error", "message": f"Image {image_id} not found"}
 
-        layers = [
-            {
-                "id": l.get_id(),
-                "name": l.get_name(),
-                "width": l.get_width(),
-                "height": l.get_height(),
-                "opacity": l.get_opacity(),
-                "visible": l.get_visible(),
-            }
-            for l in img.get_layers()
-        ]
+        layers = [self._layer_info(l) for l in img.get_layers()]
         return {"status": "success", "result": layers}
+
+    def _layer_info(self, layer):
+        mask = layer.get_mask()
+        return {
+            "id": layer.get_id(),
+            "name": layer.get_name(),
+            "width": layer.get_width(),
+            "height": layer.get_height(),
+            "opacity": layer.get_opacity(),
+            "visible": layer.get_visible(),
+            "has_alpha": layer.has_alpha(),
+            "has_mask": mask is not None,
+            "show_mask": layer.get_show_mask(),
+            "edit_mask": layer.get_edit_mask(),
+        }
 
     def _cmd_layer_new(self, params):
         image_id = params.get("image_id")
@@ -696,6 +698,140 @@ class MCPServer:
                 "mode": mode_name,
                 "layer_id": layer.get_id(),
                 "mask_left": layer.get_mask() is not None,
+            },
+        }
+
+    def _cmd_set_mask_visibility(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if layer.get_mask() is None:
+            return {"status": "error", "message": f"Layer {layer.get_id()} has no mask"}
+        if "visible" not in params:
+            return {"status": "error", "message": "Missing 'visible'"}
+        layer.set_show_mask(bool(params["visible"]))
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"layer_id": layer.get_id(), "show_mask": layer.get_show_mask()},
+        }
+
+    def _cmd_set_mask_editing(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if layer.get_mask() is None:
+            return {"status": "error", "message": f"Layer {layer.get_id()} has no mask"}
+        if "editing" not in params:
+            return {"status": "error", "message": "Missing 'editing'"}
+        layer.set_edit_mask(bool(params["editing"]))
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"layer_id": layer.get_id(), "edit_mask": layer.get_edit_mask()},
+        }
+
+    def _layer_position(self, img, layer):
+        for index, candidate in enumerate(img.get_layers()):
+            if candidate.get_id() == layer.get_id():
+                return index
+        return None
+
+    def _layer_order(self, img):
+        return [candidate.get_name() for candidate in img.get_layers()]
+
+    def _cmd_raise_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        img = layer.get_image()
+        ok = img.raise_item(layer)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "raised": bool(ok),
+                "layer_id": layer.get_id(),
+                "position": self._layer_position(img, layer),
+                "order": self._layer_order(img),
+            },
+        }
+
+    def _cmd_lower_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        img = layer.get_image()
+        ok = img.lower_item(layer)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "lowered": bool(ok),
+                "layer_id": layer.get_id(),
+                "position": self._layer_position(img, layer),
+                "order": self._layer_order(img),
+            },
+        }
+
+    def _cmd_reorder_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            position = int(params["position"])
+        except KeyError:
+            return {"status": "error", "message": "Missing 'position'"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        img = layer.get_image()
+        count = len(img.get_layers())
+        if position < 0 or position >= count:
+            return {"status": "error", "message": f"position must be between 0 and {count - 1}"}
+
+        ok = img.reorder_item(layer, None, position)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "reordered": bool(ok),
+                "layer_id": layer.get_id(),
+                "position": self._layer_position(img, layer),
+                "order": self._layer_order(img),
+            },
+        }
+
+    def _cmd_add_alpha(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if layer.has_alpha():
+            return {"status": "success", "result": {"layer_id": layer.get_id(), "has_alpha": True, "changed": False}}
+        ok = layer.add_alpha()
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": layer.get_id(),
+                "has_alpha": layer.has_alpha(),
+                "changed": bool(ok),
+            },
+        }
+
+    def _cmd_remove_alpha(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if not layer.has_alpha():
+            return {"status": "success", "result": {"layer_id": layer.get_id(), "has_alpha": False, "changed": False}}
+        ok = layer.flatten()
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": layer.get_id(),
+                "has_alpha": layer.has_alpha(),
+                "changed": bool(ok),
             },
         }
 

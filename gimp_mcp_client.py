@@ -805,6 +805,48 @@ def gimp_remove_layer_mask(layer_id: int, mode: str = "APPLY") -> str:
 
 
 @mcp.tool()
+def gimp_set_mask_visibility(layer_id: int, visible: bool = True) -> str:
+    """Show or hide a layer's mask in the canvas."""
+    return execute_cmd("layer_mask_show", {"layer_id": layer_id, "visible": visible})
+
+
+@mcp.tool()
+def gimp_set_mask_editing(layer_id: int, editing: bool = True) -> str:
+    """Switch the layer's paint target between the layer and its mask."""
+    return execute_cmd("layer_mask_edit", {"layer_id": layer_id, "editing": editing})
+
+
+@mcp.tool()
+def gimp_raise_layer(layer_id: int) -> str:
+    """Move a layer one step up in the stack (towards the top)."""
+    return execute_cmd("layer_raise", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_lower_layer(layer_id: int) -> str:
+    """Move a layer one step down in the stack (towards the bottom)."""
+    return execute_cmd("layer_lower", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_reorder_layer(layer_id: int, position: int) -> str:
+    """Move a layer to an absolute stack position (0 is the top layer)."""
+    return execute_cmd("layer_reorder", {"layer_id": layer_id, "position": position})
+
+
+@mcp.tool()
+def gimp_add_alpha(layer_id: int) -> str:
+    """Add an alpha channel to a layer that lacks one."""
+    return execute_cmd("layer_add_alpha", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_remove_alpha(layer_id: int) -> str:
+    """Flatten a layer, removing its alpha channel."""
+    return execute_cmd("layer_remove_alpha", {"layer_id": layer_id})
+
+
+@mcp.tool()
 def gimp_select_round_rectangle(
     image_id: int,
     x: int,

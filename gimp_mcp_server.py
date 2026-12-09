@@ -228,6 +228,11 @@ class MCPServer:
             "path_info": self._cmd_path_info,
             "path_to_selection": self._cmd_path_to_selection,
             "path_stroke_layer": self._cmd_path_stroke_layer,
+            "path_translate_stroke": self._cmd_path_translate_stroke,
+            "path_scale_stroke": self._cmd_path_scale_stroke,
+            "path_rotate_stroke": self._cmd_path_rotate_stroke,
+            "path_flip_stroke": self._cmd_path_flip_stroke,
+            "path_reverse_stroke": self._cmd_path_reverse_stroke,
             "path_from_text_layer": self._cmd_path_from_text_layer,
             "path_export": self._cmd_path_export,
             "path_import": self._cmd_path_import,
@@ -245,6 +250,10 @@ class MCPServer:
             "context_reset": self._cmd_context_reset,
             "set_resource": self._cmd_set_resource,
             "list_resources": self._cmd_list_resources,
+            "palette_get": self._cmd_get_palette,
+            "palette_entry_add": self._cmd_add_palette_entry,
+            "palette_entry_set": self._cmd_set_palette_entry,
+            "palette_entry_delete": self._cmd_delete_palette_entry,
             "set_sample_options": self._cmd_set_sample_options,
             "set_interpolation": self._cmd_set_interpolation,
             "set_line_options": self._cmd_set_line_options,
@@ -1689,22 +1698,120 @@ class MCPServer:
         strokes = []
         for stroke_id in stroke_ids:
             try:
-                stroke_type, points, closed = path.stroke_get_points(stroke_id)
-                length = path.stroke_get_length(stroke_id, precision)
+                strokes.append(self._stroke_detail(path, stroke_id, precision))
             except Exception as e:
                 strokes.append({"stroke_id": stroke_id, "error": str(e)})
-                continue
-            strokes.append({
-                "stroke_id": stroke_id,
-                "type": self._enum_name(stroke_type),
-                "closed": bool(closed),
-                "points": [round(float(value), 3) for value in points],
-                "length": round(float(length), 3),
-            })
         result = self._path_info(path)
         result["precision"] = precision
         result["stroke_details"] = strokes
         return {"status": "success", "result": result}
+
+    def _stroke_detail(self, path, stroke_id, precision=0.5):
+        stroke_type, points, closed = path.stroke_get_points(stroke_id)
+        length = path.stroke_get_length(stroke_id, precision)
+        return {
+            "stroke_id": stroke_id,
+            "type": self._enum_name(stroke_type),
+            "closed": bool(closed),
+            "points": [round(float(value), 3) for value in points],
+            "length": round(float(length), 3),
+        }
+
+    def _stroke_of_path(self, img, params):
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return None, None, err
+        stroke_id = params.get("stroke_id")
+        if stroke_id is None:
+            return None, None, {"status": "error", "message": "Missing 'stroke_id'"}
+        try:
+            stroke_id = int(stroke_id)
+        except (TypeError, ValueError):
+            return None, None, {"status": "error", "message": "stroke_id must be an integer"}
+        if stroke_id not in self._path_strokes(path):
+            return None, None, {
+                "status": "error",
+                "message": f"Stroke {stroke_id} not found on path {path.get_id()}",
+            }
+        return path, stroke_id, None
+
+    def _path_stroke_transform(self, params, apply, name):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, stroke_id, err = self._stroke_of_path(img, params)
+        if err:
+            return err
+        try:
+            ok = apply(path, stroke_id)
+        except Exception as e:
+            return {"status": "error", "message": f"{name} failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "transformed": bool(ok),
+                "operation": name,
+                "stroke": self._stroke_detail(path, stroke_id),
+            },
+        }
+
+    def _cmd_path_translate_stroke(self, params):
+        try:
+            off_x = float(params.get("x", params.get("offset_x", 0)))
+            off_y = float(params.get("y", params.get("offset_y", 0)))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be numbers"}
+        return self._path_stroke_transform(
+            params, lambda path, stroke_id: path.stroke_translate(stroke_id, off_x, off_y),
+            "translate",
+        )
+
+    def _cmd_path_scale_stroke(self, params):
+        try:
+            scale_x = float(params.get("scale_x", 1.0))
+            scale_y = float(params.get("scale_y", scale_x))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "scale_x and scale_y must be numbers"}
+        if scale_x <= 0 or scale_y <= 0:
+            return {"status": "error", "message": "scale factors must be positive"}
+        return self._path_stroke_transform(
+            params, lambda path, stroke_id: path.stroke_scale(stroke_id, scale_x, scale_y),
+            "scale",
+        )
+
+    def _cmd_path_rotate_stroke(self, params):
+        try:
+            angle = float(params.get("angle", 90.0))
+            center_x = float(params.get("center_x", 0.0))
+            center_y = float(params.get("center_y", 0.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "angle, center_x, and center_y must be numbers"}
+        return self._path_stroke_transform(
+            params,
+            lambda path, stroke_id: path.stroke_rotate(stroke_id, center_x, center_y, angle),
+            "rotate",
+        )
+
+    def _cmd_path_flip_stroke(self, params):
+        direction = str(params.get("direction", "HORIZONTAL")).upper()
+        try:
+            orientation = getattr(Gimp.OrientationType, direction)
+        except AttributeError:
+            return {"status": "error", "message": f"Unknown direction {direction!r} (use HORIZONTAL or VERTICAL)"}
+        try:
+            axis = float(params.get("axis", 0.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "axis must be a number"}
+        return self._path_stroke_transform(
+            params, lambda path, stroke_id: path.stroke_flip(stroke_id, orientation, axis),
+            "flip",
+        )
+
+    def _cmd_path_reverse_stroke(self, params):
+        return self._path_stroke_transform(
+            params, lambda path, stroke_id: path.stroke_reverse(stroke_id), "reverse",
+        )
 
     def _cmd_path_to_selection(self, params):
         img, err = self._resolve_image(params)
@@ -3034,6 +3141,125 @@ class MCPServer:
         result = self._text_info(layer, layer.get_image())
         result["changed"] = changed
         return {"status": "success", "result": result}
+
+    # Palette entries ---------------------------------------------------------
+
+    def _palette(self, name):
+        if not name:
+            raise ValueError("Missing 'palette'")
+        palette = Gimp.Palette.get_by_name(str(name))
+        if not palette:
+            raise ValueError(f"Palette not found: {name!r} (see list_resources)")
+        return palette
+
+    def _palette_entry(self, palette, index):
+        # get_entry_name() returns (ok, name) through GI; get_entry_color() a color.
+        name = palette.get_entry_name(index)
+        if isinstance(name, tuple):
+            name = name[1] if len(name) > 1 else name[0]
+        color = palette.get_entry_color(index)
+        if isinstance(color, tuple):
+            color = color[-1]
+        rgba = color.get_rgba()
+        return {
+            "index": index,
+            "name": name,
+            "color": [rgba.red, rgba.green, rgba.blue, rgba.alpha],
+        }
+
+    def _palette_index(self, params):
+        try:
+            palette = self._palette(params.get("palette"))
+        except ValueError as e:
+            return None, None, {"status": "error", "message": str(e)}
+        index = params.get("index", params.get("entry"))
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return None, None, {"status": "error", "message": "Missing or invalid 'index'"}
+        if not 0 <= index < palette.get_color_count():
+            return None, None, {
+                "status": "error",
+                "message": f"index must be between 0 and {palette.get_color_count() - 1}",
+            }
+        return palette, index, None
+
+    def _cmd_get_palette(self, params):
+        try:
+            palette = self._palette(params.get("palette"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        total = palette.get_color_count()
+        needle = str(params.get("filter", "") or "").lower()
+        entries = []
+        for index in range(total):
+            entry = self._palette_entry(palette, index)
+            if needle and needle not in (entry["name"] or "").lower():
+                continue
+            entries.append(entry)
+            if len(entries) >= 500:
+                break
+        return {
+            "status": "success",
+            "result": {
+                "name": palette.get_name(),
+                "color_count": total,
+                "columns": palette.get_columns(),
+                "entries": entries,
+                "count": len(entries),
+            },
+        }
+
+    def _cmd_add_palette_entry(self, params):
+        try:
+            palette = self._palette(params.get("palette"))
+            color = self._parse_color(params.get("color"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        name = str(params.get("name") or f"Color {palette.get_color_count() + 1}")
+        try:
+            created = palette.add_entry(name, color)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not add the palette entry: {e}"}
+        # add_entry() returns (ok, entry_num) through GI.
+        index = created[-1] if isinstance(created, tuple) else created
+        return {"status": "success", "result": self._palette_entry(palette, index)}
+
+    def _cmd_set_palette_entry(self, params):
+        palette, index, err = self._palette_index(params)
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("color") is not None:
+                palette.set_entry_color(index, self._parse_color(params["color"]))
+                changed["color"] = True
+            if params.get("name") is not None:
+                name = str(params["name"])
+                if not name:
+                    return {"status": "error", "message": "name must not be empty"}
+                palette.set_entry_name(index, name)
+                changed["name"] = name
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide 'color' and/or 'name'"}
+        result = self._palette_entry(palette, index)
+        result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    def _cmd_delete_palette_entry(self, params):
+        palette, index, err = self._palette_index(params)
+        if err:
+            return err
+        try:
+            palette.delete_entry(index)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not delete the palette entry: {e}"}
+        return {
+            "status": "success",
+            "result": {"deleted": True, "index": index, "remaining": palette.get_color_count()},
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

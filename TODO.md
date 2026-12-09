@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **148 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **157 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -27,9 +27,12 @@ new_channel_from_component, combine_masks,
 path_create, list_paths, path_delete, path_add_stroke, path_add_ellipse,
 path_extend_stroke, path_info, path_to_selection, path_stroke_layer,
 path_from_text_layer, path_export, path_import,
+path_translate_stroke, path_scale_stroke, path_rotate_stroke,
+path_flip_stroke, path_reverse_stroke,
 guide_add, guide_list, guide_delete, guide_find, grid_get, grid_set,
 sample_add, sample_list, sample_get, sample_delete,
 context_get, context_reset, set_resource, list_resources,
+palette_get, palette_entry_add, palette_entry_set, palette_entry_delete,
 set_sample_options, set_interpolation, set_line_options, set_brush_options,
 image_resolution_get, image_resolution_set, image_resize_to_layers,
 image_convert_mode, image_set_precision, image_thumbnail,
@@ -153,7 +156,7 @@ first-class tools.
 - [x] Create, list, and delete paths (`gimp_create_path`, `gimp_list_paths`, `gimp_delete_path`)
 - [x] Bezier strokes: move/line/cubic/ellipse/close (`gimp_add_path_stroke`, `gimp_extend_path_stroke`, `gimp_add_path_ellipse`)
 - [x] Stroke geometry: control points and length (`gimp_get_path_info`)
-- [ ] Translate/scale/rotate/flip strokes and paths (`Gimp.Path.stroke_translate` and friends)
+- [x] Translate/scale/rotate/flip/reverse strokes (`gimp_translate_path_stroke`, `gimp_scale_path_stroke`, `gimp_rotate_path_stroke`, `gimp_flip_path_stroke`, `gimp_reverse_path_stroke`)
 - [x] Path from text layer (`gimp_path_from_text_layer`)
 - [ ] Text along path
 - [ ] Selection to path — not exposed by GIMP 3.2 (no `Image` method, no PDB procedure)
@@ -188,7 +191,8 @@ first-class tools.
 - [x] Brush size/hardness/spacing/angle/aspect/force (`gimp_set_brush_options`)
 - [x] Line width, cap, join, miter limit (`gimp_set_line_options`); stroke width follows the brush size
 - [x] Default context values and reset (`gimp_reset_context`)
-- [ ] Palette entries (list/add/set swatches); the palette *resource* can be selected but not edited
+- [x] Palette entries: list, add, set colour/name, delete (`gimp_get_palette`, `gimp_add_palette_entry`, `gimp_set_palette_entry`, `gimp_delete_palette_entry`)
+- [ ] Create/rename/delete a palette resource as a tool (still PDB: `gimp-palette-new`, `Resource.delete()`)
 - [ ] Paint method, line style and dash pattern, stroke method (no line-style getter in GIMP 3.2)
 - [ ] Transform direction and emulate-brush-dynamics/paint-fade options
 - [ ] Resource refresh/popups/delete/rename (listing only)
@@ -263,7 +267,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 266 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 287 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -310,12 +314,15 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp_get_filter_options` probes a temporary 1x1 image to read a filter's config defaults, because a `GimpDrawableFilterConfig` can only be created for an attached drawable.
 - Text outline width requires a unit (`set_outline_width(width, unit)`), and the enabled state is the `Gimp.TextOutline` enum (NONE/STROKE_ONLY/STROKE_FILL), not a boolean.
 - Rasterizing a text layer is not directly supported: `Gimp.Layer.new_from_drawable()` returns another `TextLayer`, so merge it down (`gimp_merge_down`) or flatten the image to bake the glyphs.
+- Palette entry getters return `(ok, value)` tuples through GI (`get_entry_name`, `add_entry`), so the handlers unwrap them; entry colours stay linear RGBA.
+- Writing palette entries requires an existing palette resource: create one with PDB `gimp-palette-new` and remove it with `Gimp.Palette.get_by_name(name).delete()` (the smoke suite does exactly that instead of touching a user palette).
+- `Path.stroke_scale()` scales about the stroke origin with no origin argument, and `stroke_rotate()` takes `(center_x, center_y, angle)` — the opposite of the PDB argument order.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: stroke transforms, palette entries.
+2. **P1**: layer groups, item/lock/parasite helpers, copy/paste buffers, colour profiles, export-selection and MIME mapping.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

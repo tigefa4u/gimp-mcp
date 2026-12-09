@@ -591,6 +591,32 @@ def test_paths(bridge, workdir):
         imported = bridge.ok("path_import", image_id=other_id, path=svg)
         check("paths imported into another image", imported["count"] >= 1, str(imported["count"]))
 
+        # Stroke geometry transforms (after the paint/export checks above).
+        translated = bridge.ok("path_translate_stroke", image_id=image_id, path_id=path["id"],
+                               stroke_id=stroke["stroke_id"], x=5, y=5)
+        check("stroke translated", translated["stroke"]["points"][:2] == [10.0, 25.0],
+              str(translated["stroke"]["points"][:2]))
+        # The stroke carries a curve tail from the extension above, so compare
+        # against its own length rather than the original straight line.
+        before_scale = translated["stroke"]["length"]
+        scaled = bridge.ok("path_scale_stroke", image_id=image_id, path_id=path["id"],
+                           stroke_id=stroke["stroke_id"], scale_x=2, scale_y=2)
+        check("stroke scaled", abs(scaled["stroke"]["length"] - 2 * before_scale) < 1.0,
+              f"{before_scale} -> {scaled['stroke']['length']}")
+        after_scale = scaled["stroke"]["length"]
+        rotated = bridge.ok("path_rotate_stroke", image_id=image_id, path_id=path["id"],
+                            stroke_id=stroke["stroke_id"], angle=90, center_x=0, center_y=0)
+        check("stroke rotated", rotated["transformed"] is True
+              and abs(rotated["stroke"]["length"] - after_scale) < 1.0, str(rotated["stroke"]["length"]))
+        flipped = bridge.ok("path_flip_stroke", image_id=image_id, path_id=path["id"],
+                            stroke_id=stroke["stroke_id"], direction="HORIZONTAL")
+        check("stroke flipped", flipped["transformed"] is True, str(flipped["operation"]))
+        reversed_ = bridge.ok("path_reverse_stroke", image_id=image_id, path_id=path["id"],
+                              stroke_id=stroke["stroke_id"])
+        check("stroke reversed", reversed_["transformed"] is True, str(reversed_["operation"]))
+        check("unknown stroke refused", "not found on path" in bridge.err(
+            "path_reverse_stroke", image_id=image_id, path_id=path["id"], stroke_id=999999))
+
         removed = bridge.ok("path_delete", image_id=image_id, path_id=path["id"])
         check("path deleted", removed["removed"] is True)
         check("unknown path refused", "not found" in bridge.err(
@@ -936,6 +962,56 @@ def test_filters(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_palettes(bridge):
+    section("palette entries")
+    name = "gimp-mcp-smoke-palette"
+    cleanup = (
+        f"p = Gimp.Palette.get_by_name({name!r})\n"
+        "if p:\n"
+        "    p.delete()\n"
+        "result = 'cleaned'"
+    )
+    bridge.ok("run_python", code=cleanup)
+    try:
+        created = bridge.ok("pdb_call", procedure="gimp-palette-new", args={"name": name})
+        check("palette created", created and created.get("name") == name, str(created))
+        empty = bridge.ok("palette_get", palette=name)
+        check("new palette is empty", empty["color_count"] == 0, str(empty["color_count"]))
+
+        first = bridge.ok("palette_entry_add", palette=name, color="#112233", name="first")
+        check("entry added", first["index"] == 0 and first["name"] == "first", str(first))
+        check("entry colour stored", first["color"][0] < first["color"][1] < first["color"][2],
+              str([round(v, 4) for v in first["color"]]))
+        second = bridge.ok("palette_entry_add", palette=name, color="#AABBCC", name="second")
+        check("second entry added", second["index"] == 1, str(second))
+
+        listed = bridge.ok("palette_get", palette=name)
+        check("palette lists entries", listed["color_count"] == 2 and len(listed["entries"]) == 2,
+              str(listed["color_count"]))
+        filtered = bridge.ok("palette_get", palette=name, filter="sec")
+        check("palette filter matches names", filtered["count"] == 1 and filtered["entries"][0]["name"] == "second",
+              str(filtered["entries"]))
+        check("palette filter can be empty", bridge.ok("palette_get", palette=name, filter="zzz")["count"] == 0)
+
+        updated = bridge.ok("palette_entry_set", palette=name, index=0, color="#FF0000", name="renamed")
+        check("entry updated", updated["name"] == "renamed" and updated["color"][0] > 0.99,
+              str([round(v, 3) for v in updated["color"]]))
+        check("empty entry update refused", "Provide 'color'" in bridge.err(
+            "palette_entry_set", palette=name, index=0))
+
+        removed = bridge.ok("palette_entry_delete", palette=name, index=1)
+        check("entry deleted", removed["deleted"] is True and removed["remaining"] == 1, str(removed))
+        check("entry index validated", "between 0 and 0" in bridge.err(
+            "palette_entry_delete", palette=name, index=5))
+        check("unknown palette refused", "Palette not found" in bridge.err(
+            "palette_get", palette="No Such Palette"))
+        check("unknown entry refused", "Missing or invalid 'index'" in bridge.err(
+            "palette_entry_set", palette=name, color="#FFFFFF"))
+    finally:
+        bridge.ok("run_python", code=cleanup)
+    check("test palette cleaned up", "Palette not found" in bridge.err("palette_get", palette=name))
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -1048,6 +1124,7 @@ def main():
         test_image_lifecycle(bridge, workdir)
         test_files_metadata(bridge, workdir)
         test_filters(bridge, workdir)
+        test_palettes(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

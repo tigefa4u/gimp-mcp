@@ -192,6 +192,10 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_stroke_path` | Paint a path onto a layer with brush and foreground color |
 | `gimp_path_from_text_layer` | Glyph outlines of a text layer as a path |
 | `gimp_export_path` / `gimp_import_paths` | SVG path export and import |
+| `gimp_translate_path_stroke` / `gimp_scale_path_stroke` / `gimp_rotate_path_stroke` | Transform one path stroke |
+| `gimp_flip_path_stroke` / `gimp_reverse_path_stroke` | Flip or reverse a stroke's direction |
+| `gimp_get_palette` | List a palette's entries (index, name, colour) |
+| `gimp_add_palette_entry` / `gimp_set_palette_entry` / `gimp_delete_palette_entry` | Edit palette swatches |
 | `gimp_add_guide` / `gimp_list_guides` / `gimp_delete_guide` / `gimp_find_guide` | Manage guides (orientation, position, tolerance search) |
 | `gimp_get_grid` / `gimp_set_grid` | Read or set grid style, spacing, offset, and colors |
 | `gimp_add_sample_point` / `gimp_list_sample_points` / `gimp_get_sample_point` / `gimp_delete_sample_point` | Manage colour sample points |

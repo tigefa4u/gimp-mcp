@@ -1713,6 +1713,85 @@ def gimp_merge_filters(layer_id: int) -> str:
     return execute_cmd("filter_merge", {"layer_id": layer_id})
 
 
+@mcp.tool()
+def gimp_translate_path_stroke(image_id: int, path_id: int, stroke_id: int,
+                               x: float = 0.0, y: float = 0.0) -> str:
+    """Move one path stroke by (x, y)."""
+    return execute_cmd("path_translate_stroke", {
+        "image_id": image_id, "path_id": path_id, "stroke_id": stroke_id, "x": x, "y": y,
+    })
+
+
+@mcp.tool()
+def gimp_scale_path_stroke(image_id: int, path_id: int, stroke_id: int,
+                           scale_x: float = 1.0, scale_y: Optional[float] = None) -> str:
+    """Scale one path stroke around its origin."""
+    params = {"image_id": image_id, "path_id": path_id, "stroke_id": stroke_id, "scale_x": scale_x}
+    if scale_y is not None:
+        params["scale_y"] = scale_y
+    return execute_cmd("path_scale_stroke", params)
+
+
+@mcp.tool()
+def gimp_rotate_path_stroke(image_id: int, path_id: int, stroke_id: int, angle: float = 90.0,
+                            center_x: float = 0.0, center_y: float = 0.0) -> str:
+    """Rotate one path stroke by `angle` degrees around (center_x, center_y)."""
+    return execute_cmd("path_rotate_stroke", {
+        "image_id": image_id, "path_id": path_id, "stroke_id": stroke_id,
+        "angle": angle, "center_x": center_x, "center_y": center_y,
+    })
+
+
+@mcp.tool()
+def gimp_flip_path_stroke(image_id: int, path_id: int, stroke_id: int,
+                          direction: str = "HORIZONTAL", axis: float = 0.0) -> str:
+    """Flip one path stroke across an axis (direction HORIZONTAL or VERTICAL)."""
+    return execute_cmd("path_flip_stroke", {
+        "image_id": image_id, "path_id": path_id, "stroke_id": stroke_id,
+        "direction": direction, "axis": axis,
+    })
+
+
+@mcp.tool()
+def gimp_reverse_path_stroke(image_id: int, path_id: int, stroke_id: int) -> str:
+    """Reverse a stroke's direction (useful before stroking text along a path)."""
+    return execute_cmd("path_reverse_stroke", {
+        "image_id": image_id, "path_id": path_id, "stroke_id": stroke_id,
+    })
+
+
+@mcp.tool()
+def gimp_get_palette(palette: str, filter: str = "") -> str:
+    """Report a palette's entries (index, name, colour), optionally name-filtered."""
+    return execute_cmd("palette_get", {"palette": palette, "filter": filter})
+
+
+@mcp.tool()
+def gimp_add_palette_entry(palette: str, color: Any, name: Optional[str] = None) -> str:
+    """Append a colour to a palette and return its index."""
+    params = {"palette": palette, "color": color}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("palette_entry_add", params)
+
+
+@mcp.tool()
+def gimp_set_palette_entry(palette: str, index: int, color: Any = None, name: Optional[str] = None) -> str:
+    """Change an existing palette entry's colour and/or name."""
+    params = {"palette": palette, "index": index}
+    if color is not None:
+        params["color"] = color
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("palette_entry_set", params)
+
+
+@mcp.tool()
+def gimp_delete_palette_entry(palette: str, index: int) -> str:
+    """Remove a palette entry by index."""
+    return execute_cmd("palette_entry_delete", {"palette": palette, "index": index})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

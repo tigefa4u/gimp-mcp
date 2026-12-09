@@ -228,6 +228,16 @@ class MCPServer:
             "path_from_text_layer": self._cmd_path_from_text_layer,
             "path_export": self._cmd_path_export,
             "path_import": self._cmd_path_import,
+            "guide_add": self._cmd_guide_add,
+            "guide_list": self._cmd_guide_list,
+            "guide_delete": self._cmd_guide_delete,
+            "guide_find": self._cmd_guide_find,
+            "grid_get": self._cmd_grid_get,
+            "grid_set": self._cmd_grid_set,
+            "sample_add": self._cmd_sample_add,
+            "sample_list": self._cmd_sample_list,
+            "sample_get": self._cmd_sample_get,
+            "sample_delete": self._cmd_sample_delete,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -1781,6 +1791,232 @@ class MCPServer:
             "status": "success",
             "result": {"imported": True, "file_path": file_path, "paths": paths, "count": len(paths)},
         }
+
+    # Guides, grids, sample points --------------------------------------------
+
+    def _guide_info(self, img, guide_id):
+        return {
+            "guide_id": int(guide_id),
+            "orientation": self._enum_name(img.get_guide_orientation(int(guide_id))),
+            "position": int(img.get_guide_position(int(guide_id))),
+        }
+
+    def _guide_ids(self, img):
+        guides = []
+        current = 0
+        for _ in range(1000):
+            current = img.find_next_guide(current)
+            if not current:
+                break
+            guides.append(current)
+        return guides
+
+    def _sample_ids(self, img):
+        samples = []
+        current = 0
+        for _ in range(1000):
+            current = img.find_next_sample_point(current)
+            if not current:
+                break
+            samples.append(current)
+        return samples
+
+    def _cmd_guide_add(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        orientation = str(params.get("orientation", "HORIZONTAL")).upper()
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        if orientation == "HORIZONTAL":
+            guide_id = img.add_hguide(position)
+        elif orientation == "VERTICAL":
+            guide_id = img.add_vguide(position)
+        else:
+            return {"status": "error", "message": f"Unknown orientation {orientation!r} (use HORIZONTAL or VERTICAL)"}
+        if not guide_id:
+            return {"status": "error", "message": "Could not add the guide"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._guide_info(img, guide_id)}
+
+    def _cmd_guide_list(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        guides = [self._guide_info(img, guide_id) for guide_id in self._guide_ids(img)]
+        return {"status": "success", "result": guides, "count": len(guides)}
+
+    def _cmd_guide_delete(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        guide_id = params.get("guide_id")
+        if guide_id is None:
+            return {"status": "error", "message": "Missing 'guide_id'"}
+        try:
+            guide_id = int(guide_id)
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "guide_id must be an integer"}
+        if guide_id not in self._guide_ids(img):
+            return {"status": "error", "message": f"Guide {guide_id} not found in image {img.get_id()}"}
+        removed = img.delete_guide(guide_id)
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"removed": bool(removed), "guide_id": guide_id}}
+
+    def _cmd_guide_find(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        orientation = params.get("orientation")
+        if orientation is not None:
+            orientation = str(orientation).upper()
+            if orientation not in ("HORIZONTAL", "VERTICAL"):
+                return {"status": "error", "message": f"Unknown orientation {orientation!r} (use HORIZONTAL or VERTICAL)"}
+        try:
+            position = None if params.get("position") is None else int(params["position"])
+            tolerance = int(params.get("tolerance", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position and tolerance must be integers"}
+
+        matches = []
+        for guide_id in self._guide_ids(img):
+            info = self._guide_info(img, guide_id)
+            if orientation and info["orientation"] != orientation:
+                continue
+            if position is not None and abs(info["position"] - position) > tolerance:
+                continue
+            matches.append(info)
+        return {"status": "success", "result": matches, "count": len(matches)}
+
+    def _cmd_grid_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        spacing = img.grid_get_spacing()
+        offset = img.grid_get_offset()
+        foreground = img.grid_get_foreground_color().get_rgba()
+        background = img.grid_get_background_color().get_rgba()
+        return {
+            "status": "success",
+            "result": {
+                "style": self._enum_name(img.grid_get_style()),
+                "spacing_x": spacing[1],
+                "spacing_y": spacing[2],
+                "offset_x": offset[1],
+                "offset_y": offset[2],
+                "foreground": [foreground.red, foreground.green, foreground.blue, foreground.alpha],
+                "background": [background.red, background.green, background.blue, background.alpha],
+            },
+        }
+
+    def _cmd_grid_set(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("style") is not None:
+                style_name = str(params["style"]).upper()
+                try:
+                    style = getattr(Gimp.GridStyle, style_name)
+                except AttributeError:
+                    styles = ", ".join(n for n in dir(Gimp.GridStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown grid style {style_name!r} (use {styles})"}
+                img.grid_set_style(style)
+                changed["style"] = style_name
+            if params.get("spacing_x") is not None or params.get("spacing_y") is not None:
+                current = img.grid_get_spacing()
+                spacing_x = float(params.get("spacing_x", current[1]))
+                spacing_y = float(params.get("spacing_y", current[2]))
+                if spacing_x <= 0 or spacing_y <= 0:
+                    return {"status": "error", "message": "grid spacing must be positive"}
+                img.grid_set_spacing(spacing_x, spacing_y)
+                changed["spacing"] = [spacing_x, spacing_y]
+            if params.get("offset_x") is not None or params.get("offset_y") is not None:
+                current = img.grid_get_offset()
+                offset_x = float(params.get("offset_x", current[1]))
+                offset_y = float(params.get("offset_y", current[2]))
+                img.grid_set_offset(offset_x, offset_y)
+                changed["offset"] = [offset_x, offset_y]
+            if params.get("foreground") is not None:
+                img.grid_set_foreground_color(self._parse_color(params["foreground"]))
+                changed["foreground"] = True
+            if params.get("background") is not None:
+                img.grid_set_background_color(self._parse_color(params["background"]))
+                changed["background"] = True
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide at least one grid property"}
+        Gimp.displays_flush()
+        result = self._cmd_grid_get(params)["result"]
+        result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    def _cmd_sample_add(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            x = int(params["x"])
+            y = int(params["y"])
+        except KeyError as e:
+            return {"status": "error", "message": f"Missing {e}"}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be integers"}
+        sample_id = img.add_sample_point(x, y)
+        if not sample_id:
+            return {"status": "error", "message": "Could not add the sample point"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": self._sample_info(img, sample_id),
+        }
+
+    def _sample_info(self, img, sample_id):
+        position = img.get_sample_point_position(int(sample_id))
+        return {"sample_point_id": int(sample_id), "x": position[0], "y": position[1]}
+
+    def _cmd_sample_list(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        samples = [self._sample_info(img, sample_id) for sample_id in self._sample_ids(img)]
+        return {"status": "success", "result": samples, "count": len(samples)}
+
+    def _cmd_sample_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        sample_id = params.get("sample_point_id")
+        if sample_id is None:
+            return {"status": "error", "message": "Missing 'sample_point_id'"}
+        try:
+            sample_id = int(sample_id)
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "sample_point_id must be an integer"}
+        if sample_id not in self._sample_ids(img):
+            return {"status": "error", "message": f"Sample point {sample_id} not found in image {img.get_id()}"}
+        return {"status": "success", "result": self._sample_info(img, sample_id)}
+
+    def _cmd_sample_delete(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        sample_id = params.get("sample_point_id")
+        if sample_id is None:
+            return {"status": "error", "message": "Missing 'sample_point_id'"}
+        try:
+            sample_id = int(sample_id)
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "sample_point_id must be an integer"}
+        if sample_id not in self._sample_ids(img):
+            return {"status": "error", "message": f"Sample point {sample_id} not found in image {img.get_id()}"}
+        removed = img.delete_sample_point(sample_id)
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"removed": bool(removed), "sample_point_id": sample_id}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

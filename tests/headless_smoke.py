@@ -579,6 +579,64 @@ def test_paths(bridge, workdir):
         bridge.ok("close_image", image_id=other_id)
 
 
+def test_guides_grid_samples(bridge):
+    section("guides, grid, sample points")
+    own = bridge.ok("image_new", width=80, height=60, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        horizontal = bridge.ok("guide_add", image_id=image_id, orientation="HORIZONTAL", position=10)
+        vertical = bridge.ok("guide_add", image_id=image_id, orientation="VERTICAL", position=20)
+        check("horizontal guide added",
+              horizontal["orientation"] == "HORIZONTAL" and horizontal["position"] == 10, str(horizontal))
+        check("vertical guide added",
+              vertical["orientation"] == "VERTICAL" and vertical["position"] == 20, str(vertical))
+
+        guides = bridge.ok("guide_list", image_id=image_id)
+        check("both guides listed", len(guides) == 2, str(guides))
+        found = bridge.ok("guide_find", image_id=image_id, orientation="VERTICAL")
+        check("guide_find filters by orientation",
+              len(found) == 1 and found[0]["guide_id"] == vertical["guide_id"], str(found))
+        near = bridge.ok("guide_find", image_id=image_id, position=12, tolerance=3)
+        check("guide_find honours tolerance", len(near) == 1 and near[0]["position"] == 10, str(near))
+
+        check("guide deleted", bridge.ok("guide_delete", image_id=image_id, guide_id=vertical["guide_id"])["removed"] is True)
+        check("guide list shrinks", len(bridge.ok("guide_list", image_id=image_id)) == 1)
+        check("unknown guide refused", "not found" in bridge.err(
+            "guide_delete", image_id=image_id, guide_id=999999))
+        check("bad orientation refused", "Unknown orientation" in bridge.err(
+            "guide_add", image_id=image_id, orientation="DIAGONAL", position=5))
+
+        grid = bridge.ok("grid_get", image_id=image_id)
+        check("grid defaults", grid["style"] == "SOLID" and (grid["spacing_x"], grid["spacing_y"]) == (10.0, 10.0),
+              str(grid))
+        updated = bridge.ok("grid_set", image_id=image_id, style="INTERSECTIONS", spacing_x=12, spacing_y=8,
+                            offset_x=3, offset_y=4, foreground="#FF0000")
+        check("grid style updated", updated["style"] == "INTERSECTIONS", str(updated["style"]))
+        check("grid spacing updated", (updated["spacing_x"], updated["spacing_y"]) == (12.0, 8.0), str(updated))
+        check("grid offset updated", (updated["offset_x"], updated["offset_y"]) == (3.0, 4.0), str(updated))
+        check("grid colour updated", updated["foreground"][0] > 0.99, str(updated["foreground"]))
+        check("grid changes reported", "spacing" in updated["changed"], str(updated["changed"]))
+        check("empty grid_set refused", "at least one grid property" in bridge.err("grid_set", image_id=image_id))
+        check("bad grid style refused", "Unknown grid style" in bridge.err(
+            "grid_set", image_id=image_id, style="ZIGZAG"))
+        check("grid spacing validated", "must be positive" in bridge.err(
+            "grid_set", image_id=image_id, spacing_x=0))
+
+        sample = bridge.ok("sample_add", image_id=image_id, x=20, y=15)
+        check("sample point added", (sample["x"], sample["y"]) == (20, 15), str(sample))
+        check("sample point listed", len(bridge.ok("sample_list", image_id=image_id)) == 1)
+        fetched = bridge.ok("sample_get", image_id=image_id, sample_point_id=sample["sample_point_id"])
+        check("sample point fetched", (fetched["x"], fetched["y"]) == (20, 15), str(fetched))
+        check("sample point deleted", bridge.ok(
+            "sample_delete", image_id=image_id, sample_point_id=sample["sample_point_id"])["removed"] is True)
+        check("sample list empty again", len(bridge.ok("sample_list", image_id=image_id)) == 0)
+        check("unknown sample refused", "not found" in bridge.err(
+            "sample_get", image_id=image_id, sample_point_id=999999))
+        check("sample point needs coordinates", "Missing 'x'" in bridge.err("sample_add", image_id=image_id))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -686,6 +744,7 @@ def main():
         test_color(bridge)
         test_channels(bridge)
         test_paths(bridge, workdir)
+        test_guides_grid_samples(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

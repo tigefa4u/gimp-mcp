@@ -190,6 +190,9 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_stroke_path` | Paint a path onto a layer with brush and foreground color |
 | `gimp_path_from_text_layer` | Glyph outlines of a text layer as a path |
 | `gimp_export_path` / `gimp_import_paths` | SVG path export and import |
+| `gimp_add_guide` / `gimp_list_guides` / `gimp_delete_guide` / `gimp_find_guide` | Manage guides (orientation, position, tolerance search) |
+| `gimp_get_grid` / `gimp_set_grid` | Read or set grid style, spacing, offset, and colors |
+| `gimp_add_sample_point` / `gimp_list_sample_points` / `gimp_get_sample_point` / `gimp_delete_sample_point` | Manage colour sample points |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **102 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **112 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -27,6 +27,8 @@ new_channel_from_component, combine_masks,
 path_create, list_paths, path_delete, path_add_stroke, path_add_ellipse,
 path_extend_stroke, path_info, path_to_selection, path_stroke_layer,
 path_from_text_layer, path_export, path_import,
+guide_add, guide_list, guide_delete, guide_find, grid_get, grid_set,
+sample_add, sample_list, sample_get, sample_delete,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -186,10 +188,12 @@ first-class tools.
 
 ### 10. Guides, grids, sample points
 
-- [ ] Add/delete/find guide
-- [ ] Add/delete/find grid
-- [ ] Add/delete/find sample point
-- [ ] Guide/grid/sample-point setters and enumeration
+- [x] Add, delete, list, and find guides (`gimp_add_guide`, `gimp_delete_guide`, `gimp_list_guides`, `gimp_find_guide`)
+- [x] Grid get/set: style, spacing, offset, colors (`gimp_get_grid`, `gimp_set_grid`)
+- [x] Add, delete, list, and get sample points (`gimp_add_sample_point`, `gimp_delete_sample_point`, `gimp_list_sample_points`, `gimp_get_sample_point`)
+- [ ] Move a guide in place (GIMP 3.2 only offers add/delete, so moving is delete + add)
+- [ ] Sample point colour (no getter exists in GIMP 3.2; `gimp-image-get-sample-point` is absent)
+- [ ] Grid style in the sample-point list and guide snapping preferences
 
 ### 11. Parasites, metadata, and color management
 
@@ -234,7 +238,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 152 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 177 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -265,12 +269,13 @@ These are not GIMP features, but they block reliable coverage.
 - Selection→path is not exposed by GIMP 3.2: `Gimp.Image` has no `selection_to_path` and no PDB procedure exists for it.
 - `Gimp.Path.stroke_new_from_points()` returns 0 (failure) for valid input in 3.2, so `gimp_add_path_stroke` builds strokes from a moveto plus lineto/cubicto segments.
 - A path converts to a selection only through its *closed* strokes; an open polyline yields an empty selection.
+- Guides take integer positions: `add_hguide(15.5)` reads back as 15. Guide ids are walked with `find_next_guide`, which enumerates newest-first and terminates at 0.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: file load options, context/resource handling, guides/grids, stroke transforms.
+2. **P1**: file load options, context/resource handling, stroke transforms.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

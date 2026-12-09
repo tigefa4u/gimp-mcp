@@ -1343,6 +1343,84 @@ def gimp_import_paths(image_id: int, file_path: str, merge: bool = True, scale: 
     })
 
 
+@mcp.tool()
+def gimp_add_guide(image_id: int, orientation: str = "HORIZONTAL", position: int = 0) -> str:
+    """Add a guide line: HORIZONTAL or VERTICAL at an integer pixel position."""
+    return execute_cmd("guide_add", {
+        "image_id": image_id,
+        "orientation": orientation,
+        "position": position,
+    })
+
+
+@mcp.tool()
+def gimp_list_guides(image_id: int) -> str:
+    """List an image's guides with their orientation and position."""
+    return execute_cmd("guide_list", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_delete_guide(image_id: int, guide_id: int) -> str:
+    """Delete a guide."""
+    return execute_cmd("guide_delete", {"image_id": image_id, "guide_id": guide_id})
+
+
+@mcp.tool()
+def gimp_find_guide(image_id: int, orientation: Optional[str] = None, position: Optional[int] = None,
+                    tolerance: int = 0) -> str:
+    """Find guides by orientation and/or position (± tolerance)."""
+    params = {"image_id": image_id, "tolerance": tolerance}
+    if orientation is not None:
+        params["orientation"] = orientation
+    if position is not None:
+        params["position"] = position
+    return execute_cmd("guide_find", params)
+
+
+@mcp.tool()
+def gimp_get_grid(image_id: int) -> str:
+    """Report the image grid: style, spacing, offset, and colors."""
+    return execute_cmd("grid_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_grid(image_id: int, style: Optional[str] = None, spacing_x: Optional[float] = None,
+                  spacing_y: Optional[float] = None, offset_x: Optional[float] = None,
+                  offset_y: Optional[float] = None, foreground: Any = None, background: Any = None) -> str:
+    """Update grid properties. style: SOLID, INTERSECTIONS, DOTS, DOUBLE_DASH, or ON_OFF_DASH."""
+    params = {"image_id": image_id}
+    for key, value in (("style", style), ("spacing_x", spacing_x), ("spacing_y", spacing_y),
+                       ("offset_x", offset_x), ("offset_y", offset_y),
+                       ("foreground", foreground), ("background", background)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("grid_set", params)
+
+
+@mcp.tool()
+def gimp_add_sample_point(image_id: int, x: int = 0, y: int = 0) -> str:
+    """Add a color sample point at (x, y)."""
+    return execute_cmd("sample_add", {"image_id": image_id, "x": x, "y": y})
+
+
+@mcp.tool()
+def gimp_list_sample_points(image_id: int) -> str:
+    """List an image's sample points with their positions."""
+    return execute_cmd("sample_list", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_get_sample_point(image_id: int, sample_point_id: int) -> str:
+    """Report one sample point's position."""
+    return execute_cmd("sample_get", {"image_id": image_id, "sample_point_id": sample_point_id})
+
+
+@mcp.tool()
+def gimp_delete_sample_point(image_id: int, sample_point_id: int) -> str:
+    """Delete a sample point."""
+    return execute_cmd("sample_delete", {"image_id": image_id, "sample_point_id": sample_point_id})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

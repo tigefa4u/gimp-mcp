@@ -956,6 +956,26 @@ def gimp_get_export_options(format: str) -> str:
     return execute_cmd("get_export_options", {"format": format})
 
 
+@mcp.tool()
+def gimp_call_method(
+    target: str,
+    method: str,
+    id: Optional[int] = None,
+    args: list = [],
+    kwargs: dict = {},
+) -> str:
+    """Call any GIMP API method on an object — the escape hatch for procedures whose PDB form needs arrays.
+    target: image, layer, item, channel, path, display (with id), or context, gimp, pdb.
+    Strings like "layer:12", "image:3", or "color:#ff8800" inside args or kwargs are resolved to live
+    objects/colors, so gimp_call_method("image", "set_selected_layers", id=3, args=[["layer:12"]]) works.
+    Arbitrary API access: same trust level as gimp_run_python.
+    """
+    params = {"target": target, "method": method, "args": args, "kwargs": kwargs}
+    if id is not None:
+        params["id"] = id
+    return execute_cmd("call_method", params)
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

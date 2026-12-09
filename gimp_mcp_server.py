@@ -217,6 +217,7 @@ class MCPServer:
             "pdb_info": self._cmd_pdb_info,
             "run_python": self._cmd_run_python,
             "displays_flush": self._cmd_displays_flush,
+            "call_method": self._cmd_call_method,
             "call_api": self._cmd_call_api,
         }
 
@@ -2035,12 +2036,27 @@ class MCPServer:
         cfg = proc.create_config()
         args = params.get("args", {})
 
+        # GIMP 3.2's GI exposes no constructor for its array boxed types, so a PDB
+        # argument of one of those types cannot be built from a JSON list. Point at
+        # the equivalent method instead of failing inside set_property.
+        array_types = ("GimpDoubleArray", "GimpInt32Array", "GimpCoreObjectArray", "GimpValueArray")
+
         # Set properties based on argument specs
         for arg in proc.get_arguments():
             arg_name = arg.name
             type_name = arg.value_type.name
             if arg_name in args:
                 val = args[arg_name]
+                if type_name in array_types and isinstance(val, (list, tuple)):
+                    return {
+                        "status": "error",
+                        "message": (
+                            f"'{arg_name}' is a {type_name}, which GIMP 3.2 cannot construct from a list. "
+                            "Use call_method with the Python equivalent instead, e.g. "
+                            "target='image', method='select_polygon', args=[operation, [x1, y1, ...]] or "
+                            "method='set_selected_layers', args=[['layer:12']]."
+                        ),
+                    }
                 converted = self._convert_arg(val, type_name)
                 cfg.set_property(arg_name, converted)
 
@@ -2058,15 +2074,31 @@ class MCPServer:
                 err_msg += f": {res.index(1)}"
             return {"status": "error", "message": err_msg}
 
+        specs = proc.get_return_values()
         ret_vals = []
         for i in range(1, res.length()):
-            ret_vals.append(self._serialize_val(res.index(i)))
+            type_name = specs[i - 1].value_type.name if i - 1 < len(specs) else ""
+            ret_vals.append(self._pdb_return_value(res, i, type_name))
 
         Gimp.displays_flush()
         return {
             "status": "success",
             "result": ret_vals[0] if len(ret_vals) == 1 else ret_vals
         }
+
+    def _pdb_return_value(self, res, index, type_name):
+        # Gimp.ValueArray can decode its boxed array elements into plain lists.
+        if type_name == "GimpCoreObjectArray":
+            try:
+                return [self._serialize_val(obj) for obj in res.get_core_object_array(index)]
+            except Exception as e:
+                self.log(f"Could not decode {type_name} result: {e}")
+        elif type_name == "GimpColorArray":
+            try:
+                return [self._serialize_val(color) for color in res.get_color_array(index)]
+            except Exception as e:
+                self.log(f"Could not decode {type_name} result: {e}")
+        return self._serialize_val(res.index(index))
 
     def _convert_arg(self, val, type_name):
         if val is None:
@@ -2224,6 +2256,87 @@ class MCPServer:
             return {"status": "success", "result": self._serialize_val(result)}
         except Exception as e:
             return {"status": "error", "message": str(e)}
+
+    # Strings shaped kind:id inside call_method args resolve to live objects.
+    _REF_TARGETS = ("image", "layer", "item", "channel", "path", "display")
+    _CALL_TARGETS = _REF_TARGETS + ("context", "gimp", "pdb")
+
+    def _resolve_target_object(self, kind, ident):
+        if kind == "image":
+            return self._get_open_image(ident)
+        if kind == "display":
+            display = Gimp.Display.get_by_id(ident)
+            if display is not None and display.is_valid():
+                return display
+            return None
+        return Gimp.Item.get_by_id(ident)
+
+    def _resolve_value(self, value):
+        if isinstance(value, str):
+            kind, sep, ident = value.partition(":")
+            if sep and kind == "color":
+                return self._parse_color(ident)
+            if sep and ident.isdigit() and kind in self._REF_TARGETS:
+                obj = self._resolve_target_object(kind, int(ident))
+                if obj is None:
+                    raise ValueError(f"No {kind} with id {ident}")
+                return obj
+            return value
+        if isinstance(value, list):
+            return [self._resolve_value(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._resolve_value(item) for key, item in value.items()}
+        return value
+
+    def _cmd_call_method(self, params):
+        target = str(params.get("target", "")).lower()
+        method = params.get("method")
+        if not isinstance(method, str) or not method or method.startswith("_"):
+            return {"status": "error", "message": "Missing or invalid 'method'"}
+
+        target_id = params.get("id")
+        try:
+            if target in ("context", "gimp"):
+                if target == "context" and not method.startswith("context_"):
+                    return {"status": "error", "message": "The context target only calls context_* functions"}
+                obj = Gimp
+            elif target == "pdb":
+                obj = Gimp.get_pdb()
+            elif target in self._REF_TARGETS:
+                if target_id is None:
+                    return {"status": "error", "message": f"Missing 'id' for target {target}"}
+                obj = self._resolve_target_object(target, int(target_id))
+                if obj is None:
+                    return {"status": "error", "message": f"No {target} with id {target_id}"}
+            else:
+                return {
+                    "status": "error",
+                    "message": f"Unknown target {target!r}; use one of {', '.join(self._CALL_TARGETS)}",
+                }
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid id: {e}"}
+
+        if not hasattr(obj, method):
+            return {"status": "error", "message": f"{target} has no method {method!r}"}
+
+        args = params.get("args") or []
+        kwargs = params.get("kwargs") or {}
+        if not isinstance(args, (list, tuple)):
+            return {"status": "error", "message": "'args' must be a list"}
+        if not isinstance(kwargs, dict):
+            return {"status": "error", "message": "'kwargs' must be an object"}
+        try:
+            resolved_args = [self._resolve_value(value) for value in args]
+            resolved_kwargs = {key: self._resolve_value(value) for key, value in kwargs.items()}
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+
+        try:
+            result = getattr(obj, method)(*resolved_args, **resolved_kwargs)
+        except Exception as e:
+            return {"status": "error", "message": f"{method} failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._serialize_val(result)}
 
 
 class MCPPlugin(Gimp.PlugIn):

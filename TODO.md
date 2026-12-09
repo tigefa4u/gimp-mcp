@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **63 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **64 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -25,12 +25,15 @@ crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
 merge_visible_layers, merge_down, duplicate_image, close_image,
 open_file, save_image, export_image, list_export_formats, get_export_options,
 apply_filter,
-execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display, call_api
+execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
+call_method, call_api
 ```
 
-The deliberate escape hatches are `gimp_execute_pdb` (any PDB procedure) and
-`gimp_run_python` (any GIMP Python API). They do not replace validated,
-discoverable, crash-resistant first-class tools.
+The deliberate escape hatches are `gimp_execute_pdb` (any PDB procedure),
+`gimp_call_method` (any GI method on an image/layer/item/context, with Python
+sequences and `kind:id`/`color:#rrggbb` references), and `gimp_run_python` (any
+GIMP Python API). They do not replace validated, discoverable, crash-resistant
+first-class tools.
 
 ## TODO
 
@@ -204,11 +207,11 @@ discoverable, crash-resistant first-class tools.
 
 These are not GIMP features, but they block reliable coverage.
 
-- [ ] Generic PDB array arguments: `GimpDoubleArray`, `GimpInt32Array`, `GimpValueArray`, `GimpCoreObjectArray`
+- [ ] PDB array arguments: GIMP 3.2 exposes no GI constructor for `GimpDoubleArray`, `GimpInt32Array`, or `GimpCoreObjectArray` (`Gimp.Array.new` only builds a byte array), so `gimp_execute_pdb` rejects lists for those types and points at `gimp_call_method`
+- [x] Generic instance-method invocation (`gimp_call_method`: image/layer/item/channel/path/display/context/gimp/pdb, with live object references)
 - [ ] Generic resource arguments: brush, gradient, palette, pattern, font, dynamics
-- [ ] Complete return serialization: arrays, boxed types, resources, colors, files, bytes, displays, progress
-- [ ] `GimpCoreObjectArray` decoding (currently returns `{"type": "GBoxed"}`)
-- [ ] Generic instance-method invocation instead of the module-only `call_api`
+- [x] `GimpCoreObjectArray` and `GimpColorArray` return decoding (`Gimp.ValueArray.get_core_object_array` / `get_color_array`)
+- [ ] Complete return serialization: primitive arrays stay `GBoxed`; colors, files, objects, and object arrays are decoded
 - [ ] Context isolation for every tool: sample threshold, sample merged, antialias, interpolation, transform direction, paint options
 - [x] Display tracking for `gimp_close_image` (ids recorded when the server creates a display, deleted before the image)
 - [ ] Cancellation/progress for long-running PDB and Python calls
@@ -228,7 +231,9 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.Selection` methods are static and require the image argument.
 - `gimp_select_foreground` supports only `MATTING`; trimap quality strongly affects edge quality. It produced jagged edges on the Tigefa head artwork.
 - Scissors Select has no scriptable PDB entry.
-- `gimp_execute_pdb` cannot construct array/resource arguments or fully decode array returns.
+- `gimp_execute_pdb` cannot construct array arguments: GIMP 3.2 has no GI constructor for `GimpDoubleArray`/`GimpInt32Array`/`GimpCoreObjectArray`, so a JSON list is rejected with guidance to use `gimp_call_method` (whose GI equivalents accept plain Python lists).
+- Colors exchanged through the API are linear RGB floats (Gegl semantics), not sRGB bytes: `#808080` reads back as ~0.216, and writes use `color:#rrggbb` references in `gimp_call_method`.
+- `gimp_call_method` invokes arbitrary GI methods — same trust level as `gimp_run_python`; it refuses private (`_`-prefixed) attributes only.
 - `gimp_run_python` can call unsafe APIs and crash the plug-in process.
 - GIMP 3 exposes no PDB undo/redo procedure, so undo/redo cannot be a first-class tool.
 - `gimp_close_image` only closes images whose display the plug-in created; a tab opened by the user must be closed in the GIMP UI.
@@ -242,8 +247,8 @@ These are not GIMP features, but they block reliable coverage.
 
 ## Suggested priority
 
-1. **P0**: generic array conversion for `gimp_execute_pdb` (undo/redo has no PDB entry in GIMP 3).
-2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids.
+1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
+2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids, automated tests.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

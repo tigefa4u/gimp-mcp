@@ -192,6 +192,7 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_search_pdb` | Search available PDB procedures by keyword |
 | `gimp_get_pdb_info` | Inspect procedure documentation, input arguments, and return types |
 | `gimp_run_python` | Run arbitrary Python code directly inside GIMP's runtime environment |
+| `gimp_call_method` | Call any GI method on an image/layer/context, with Python lists and `kind:id`/`color:#rrggbb` refs |
 | `gimp_refresh_display` | Force GIMP to redraw and flush display changes to screen |
 
 ---

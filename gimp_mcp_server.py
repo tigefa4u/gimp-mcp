@@ -201,6 +201,9 @@ class MCPServer:
             "close_image": self._cmd_close_image,
             "file_load": self._cmd_file_load,
             "file_save": self._cmd_file_save,
+            "export_image": self._cmd_export_image,
+            "list_export_formats": self._cmd_list_export_formats,
+            "get_export_options": self._cmd_get_export_options,
             "apply_filter": self._cmd_apply_filter,
             "pdb_call": self._cmd_pdb_call,
             "pdb_list": self._cmd_pdb_list,
@@ -1692,6 +1695,173 @@ class MCPServer:
             return {"status": "error", "message": f"Failed to save image to {file_path}"}
 
         return {"status": "success", "result": {"path": file_path}}
+
+    # File format procedures name themselves file-<format>-export.
+    _EXPORT_FORMAT_ALIASES = {
+        "jpg": "jpeg",
+        "jpe": "jpeg",
+        "tif": "tiff",
+        "heic": "heif",
+        "avif": "heif-av1",
+    }
+    _EXPORT_STRUCTURAL_ARGS = ("run-mode", "image", "file", "options")
+
+    def _export_procedure(self, fmt):
+        fmt = str(fmt).lower().lstrip(".")
+        fmt = self._EXPORT_FORMAT_ALIASES.get(fmt, fmt)
+        pdb = Gimp.get_pdb()
+        exact = f"file-{fmt}-export"
+        if pdb.procedure_exists(exact):
+            return exact
+        matches = [
+            name
+            for name in pdb.query_procedures("", "", "", "", "", "", "", "")
+            if name.startswith(f"file-{fmt}") and name.endswith("-export")
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        return None
+
+    def _format_names(self):
+        return [
+            name[len("file-"):-len("-export")]
+            for name in Gimp.get_pdb().query_procedures("", "", "", "", "", "", "", "")
+            if name.startswith("file-") and name.endswith("-export")
+        ]
+
+    def _cmd_list_export_formats(self, params):
+        formats = sorted(self._format_names())
+        return {
+            "status": "success",
+            "result": {
+                "formats": [{"format": name, "procedure": f"file-{name}-export"} for name in formats],
+                "count": len(formats),
+            },
+        }
+
+    def _cmd_get_export_options(self, params):
+        fmt = params.get("format")
+        if not fmt:
+            return {"status": "error", "message": "Missing 'format'"}
+        try:
+            proc_name = self._export_procedure(fmt)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not look up {fmt}: {e}"}
+        if not proc_name:
+            return {
+                "status": "error",
+                "message": f"No export procedure for format {fmt!r}; see list_export_formats for the available ones",
+            }
+        proc = Gimp.get_pdb().lookup_procedure(proc_name)
+        cfg = proc.create_config()
+        options = []
+        for arg in proc.get_arguments():
+            if arg.name in self._EXPORT_STRUCTURAL_ARGS:
+                continue
+            try:
+                default = self._serialize_val(cfg.get_property(arg.name))
+            except Exception:
+                default = None
+            options.append({
+                "name": arg.name,
+                "type": arg.value_type.name,
+                "blurb": arg.get_blurb() or "",
+                "default": default,
+            })
+        return {
+            "status": "success",
+            "result": {
+                "format": str(fmt).lower().lstrip("."),
+                "procedure": proc_name,
+                "options": options,
+                "count": len(options),
+            },
+        }
+
+    def _cmd_export_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+
+        file_path = os.path.abspath(os.path.expanduser(str(file_path)))
+        parent_dir = os.path.dirname(file_path)
+        if parent_dir and not os.path.exists(parent_dir):
+            os.makedirs(parent_dir, exist_ok=True)
+
+        fmt = params.get("format")
+        if not fmt:
+            fmt = os.path.splitext(file_path)[1]
+            if not fmt:
+                return {"status": "error", "message": "Cannot infer a format from the path; pass 'format'"}
+        fmt = str(fmt).lower().lstrip(".")
+
+        proc_name = self._export_procedure(fmt)
+        if not proc_name:
+            available = ", ".join(sorted(self._format_names()))
+            return {
+                "status": "error",
+                "message": f"No export procedure for format {fmt!r}. Available: {available}",
+            }
+
+        options = params.get("options") or {}
+        if not isinstance(options, dict):
+            return {"status": "error", "message": "'options' must be an object of procedure properties"}
+
+        proc = Gimp.get_pdb().lookup_procedure(proc_name)
+        cfg = proc.create_config()
+        try:
+            cfg.set_property("run-mode", Gimp.RunMode.NONINTERACTIVE)
+            cfg.set_property("image", img)
+            cfg.set_property("file", Gio.File.new_for_path(file_path))
+        except Exception as e:
+            return {"status": "error", "message": f"Could not configure {proc_name}: {e}"}
+
+        supported = [a.name for a in proc.get_arguments() if a.name not in self._EXPORT_STRUCTURAL_ARGS]
+        applied = {}
+        for key, value in options.items():
+            if key in self._EXPORT_STRUCTURAL_ARGS:
+                return {
+                    "status": "error",
+                    "message": f"'{key}' is set by the tool itself; pass image_id and path instead",
+                }
+            if key not in supported:
+                return {
+                    "status": "error",
+                    "message": f"Unknown {fmt} option {key!r}; supported: {', '.join(supported)}",
+                }
+            spec = cfg.find_property(key)
+            try:
+                cfg.set_property(key, self._convert_arg(value, spec.value_type.name))
+            except Exception as e:
+                return {"status": "error", "message": f"Invalid value for {key}: {e}"}
+            applied[key] = value
+
+        try:
+            res = proc.run(cfg)
+        except Exception as e:
+            return {"status": "error", "message": f"Export failed: {e}"}
+        status = res.index(0)
+        if status != Gimp.PDBStatusType.SUCCESS:
+            try:
+                status_name = Gimp.PDBStatusType(status).value_nick
+            except (TypeError, ValueError):
+                status_name = "unknown"
+            return {"status": "error", "message": f"{proc_name} failed with status {status} ({status_name})"}
+
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "path": file_path,
+                "format": fmt,
+                "procedure": proc_name,
+                "options": applied,
+                "exists": os.path.exists(file_path),
+            },
+        }
 
     def _cmd_apply_filter(self, params):
         drawable_id = params.get("drawable_id") or params.get("layer_id")

@@ -177,6 +177,9 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_close_image` | Close an image the server opened (user-opened tabs must be closed in GIMP) |
 | `gimp_open_file` | Open an existing image file from disk |
 | `gimp_save_image` | Save/export image to PNG, JPEG, TIFF, or XCF |
+| `gimp_export_image` | Export with explicit format options (compression, quality, …) |
+| `gimp_list_export_formats` | List every export format and its PDB procedure |
+| `gimp_get_export_options` | Inspect a format's options, types, and defaults |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

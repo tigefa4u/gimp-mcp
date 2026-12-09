@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **53 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **56 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -21,7 +21,8 @@ select_contiguous, selection_modify, select_none,
 invert_selection, clear_selection, fill, fill_polygon, stroke_selection,
 crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
 merge_visible_layers, merge_down, duplicate_image, close_image,
-open_file, save_image, apply_filter,
+open_file, save_image, export_image, list_export_formats, get_export_options,
+apply_filter,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display, call_api
 ```
 
@@ -149,21 +150,17 @@ discoverable, crash-resistant first-class tools.
 
 ### 9. File formats and export
 
-- [ ] JPEG export/load and options (`file-jpeg-*`)
-- [ ] PNG export/load and options (`file-png-*`)
-- [ ] TIFF export/load and options (`file-tiff-*`)
-- [ ] WebP export/load and options (`file-webp-*`)
-- [ ] HEIF/AVIF export/load (`file-heif-*`)
-- [ ] PSD export/load/merged/metadata (`file-psd-*`)
-- [ ] PDF export/load/multi-page (`file-pdf-*`)
-- [ ] GIF, ICO, ICNS, OpenRaster, PS, FLI/ANI
-- [ ] GIMP brush/pattern/gradient/palette resource formats (GBR/GIH/PAT/XMC)
-- [ ] Raw loaders and thumbnails
-- [ ] Load layers vs whole image (`gimp-file-load-layer(s)`)
-- [ ] Save/export as, overwrite, export selection, export options introspection
+- [x] Generic export with per-format options: any `file-<format>-export` procedure (PNG, JPEG, TIFF, WebP, HEIF/AVIF, PSD, PDF, GIF, ICO, ICNS, OpenRaster, PS, …)
+- [x] Export format discovery (`gimp_list_export_formats`, 60 procedures) and option introspection (`gimp_get_export_options`)
+- [x] Save/export as with overwrite, plus export-option introspection
+- [x] GIMP brush/pattern/gradient/palette resource formats (GBR/GIH/PAT/XMC) on the export side
+- [ ] Per-format load options (`file-*-load` configuration)
+- [ ] Export selection only
 - [ ] XCF save and layered export
 - [ ] Metadata/EXIF/IPTC/XMP preservation and editing
-- [ ] File format capability discovery
+- [ ] Raw loaders and thumbnails
+- [ ] Load layers vs whole image (`gimp-file-load-layer(s)`)
+- [ ] File format capability discovery (loaders, MIME types)
 
 ### 10. Guides, grids, sample points
 
@@ -235,13 +232,14 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp_rotate_layer` and `gimp_flip_layer` refuse an active selection, because GIMP would transform it into a floating selection instead of the layer.
 - `Gimp.Image.get_by_id()` returns a wrapper for unknown ids, so every image id is validated against the open-image list.
 - `Gegl.Color.new()` silently returns a cyan fallback for unparsable strings; colors are validated against that fallback.
-- No generic file-export-options support beyond GIMP's `file_save` dispatch.
+- File export options are passed through to the format procedure's typed properties; value ranges are not validated (e.g. TIFF `compression` is a free-form string, PNG `compression` is a 0-9 int).
+- No generic file-export-options support in `gimp_save_image`; use `gimp_export_image` for options.
 - No automated test suite yet.
 
 ## Suggested priority
 
-1. **P0**: layer mask editing/show, export-options, generic array conversion (undo/redo has no PDB entry in GIMP 3).
-2. **P1**: text, paths, channels, color operations, file format options, context/resource handling, guides/grids.
+1. **P0**: layer mask editing/show, generic array conversion (undo/redo has no PDB entry in GIMP 3).
+2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

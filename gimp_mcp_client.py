@@ -884,6 +884,36 @@ def gimp_duplicate_image(image_id: int) -> str:
     return execute_cmd("duplicate_image", {"image_id": image_id})
 
 
+@mcp.tool()
+def gimp_export_image(
+    image_id: int,
+    file_path: str,
+    format: Optional[str] = None,
+    options: dict = {},
+) -> str:
+    """Export an image with explicit file-format options (PNG, JPEG, TIFF, WebP, PSD, PDF, GIF, …).
+    format: inferred from the path extension when omitted (jpg/tif/heic aliases accepted).
+    options: format procedure properties, e.g. {"compression": 9} or {"quality": 95};
+    use gimp_get_export_options to list valid names, types, and defaults.
+    """
+    params = {"image_id": image_id, "path": file_path, "options": options}
+    if format is not None:
+        params["format"] = format
+    return execute_cmd("export_image", params)
+
+
+@mcp.tool()
+def gimp_list_export_formats() -> str:
+    """List every export format GIMP provides, with its PDB procedure name."""
+    return execute_cmd("list_export_formats")
+
+
+@mcp.tool()
+def gimp_get_export_options(format: str) -> str:
+    """List a format's export options (name, type, default, description) before calling gimp_export_image."""
+    return execute_cmd("get_export_options", {"format": format})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

@@ -721,6 +721,71 @@ def test_context(bridge):
           abs(reset["line_width"] - initial["line_width"]) < 1e-6, str(reset["line_width"]))
 
 
+def test_image_lifecycle(bridge, workdir):
+    section("image resolution, mode, precision, undo, selection")
+    own = bridge.ok("image_new", width=64, height=48, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        resolution = bridge.ok("image_resolution_get", image_id=image_id)
+        check("default resolution is 300 dpi inches",
+              resolution["resolution_x"] == 300.0 and resolution["unit"] == "inches", str(resolution))
+        updated = bridge.ok("image_resolution_set", image_id=image_id, x=150, unit="INCH")
+        check("resolution updated", updated["resolution_x"] == 150.0 and updated["resolution_y"] == 150.0, str(updated))
+        check("resolution validated", "must be positive" in bridge.err(
+            "image_resolution_set", image_id=image_id, x=0))
+
+        bridge.ok("layer_new", image_id=image_id, name="small", width=10, height=10)
+        bridge.ok("resize_canvas", image_id=image_id, width=200, height=200)
+        shrunk = bridge.ok("image_resize_to_layers", image_id=image_id)
+        check("resize image to layers", shrunk["width"] == 64 and shrunk["height"] == 48, str(shrunk))
+
+        gray = bridge.ok("image_convert_mode", image_id=image_id, mode="GRAY")
+        check("convert to grayscale", gray["converted"] is True and gray["base_type"] == 1, str(gray))
+        check("unknown mode refused", "Unknown mode" in bridge.err(
+            "image_convert_mode", image_id=image_id, mode="CMYK"))
+        rgb = bridge.ok("image_convert_mode", image_id=image_id, mode="RGB")
+        check("convert back to RGB", rgb["base_type"] == 0, str(rgb))
+        indexed = bridge.ok("image_convert_mode", image_id=image_id, mode="INDEXED", colors=16)
+        check("convert to indexed", indexed["converted"] is True and indexed["base_type"] == 2, str(indexed))
+        bridge.ok("image_convert_mode", image_id=image_id, mode="RGB")
+
+        precise = bridge.ok("image_set_precision", image_id=image_id, precision="U16")
+        check("precision converted", precise["converted"] is True and precise["precision"] == "U16_NON_LINEAR",
+              str(precise))
+        check("precision validated", "Unknown precision" in bridge.err(
+            "image_set_precision", image_id=image_id, precision="QUAD"))
+        bridge.ok("image_set_precision", image_id=image_id, precision="U8_NON_LINEAR")
+
+        thumbnail = bridge.ok("image_thumbnail", image_id=image_id, width=32, height=32)
+        check("thumbnail rendered", 0 < thumbnail["width"] <= 32 and 0 < thumbnail["height"] <= 32, str(thumbnail["width"]))
+        if Image is None:
+            skip("thumbnail decodes", "Pillow is not installed")
+        else:
+            import base64
+            import io
+            with Image.open(io.BytesIO(base64.b64decode(thumbnail["png_base64"]))) as thumb:
+                check("thumbnail decodes as png", thumb.format == "PNG" and thumb.width == thumbnail["width"],
+                      f"{thumb.size}")
+        check("thumbnail alpha validated", "Unknown alpha mode" in bridge.err(
+            "image_thumbnail", image_id=image_id, alpha="NOPE"))
+
+        check("undo group opened", bridge.ok("undo_group_start", image_id=image_id)["started"] is True)
+        check("undo group closed", bridge.ok("undo_group_end", image_id=image_id)["ended"] is True)
+        check("undo disabled", bridge.ok("undo_enable", image_id=image_id, enabled=False)["undo_enabled"] is False)
+        check("undo re-enabled", bridge.ok("undo_enable", image_id=image_id, enabled=True)["undo_enabled"] is True)
+
+        second = bridge.ok("layer_new", image_id=image_id, name="second", width=20, height=20)["layer_id"]
+        selected = bridge.ok("selected_layers_set", image_id=image_id, layer_ids=[second])
+        check("selected layers set", selected["layer_ids"] == [second], str(selected))
+        current = bridge.ok("selected_layers_get", image_id=image_id)
+        check("selected layers read back", len(current) == 1 and current[0]["id"] == second,
+              str([layer["name"] for layer in current]))
+        check("empty selection refused", "non-empty list" in bridge.err(
+            "selected_layers_set", image_id=image_id, layer_ids=[]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -830,6 +895,7 @@ def main():
         test_paths(bridge, workdir)
         test_guides_grid_samples(bridge)
         test_context(bridge)
+        test_image_lifecycle(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

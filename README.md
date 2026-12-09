@@ -200,6 +200,14 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_interpolation` | NONE / LINEAR / CUBIC / NOHALO / LOHALO |
 | `gimp_set_line_options` | Line width, cap, join, miter limit |
 | `gimp_set_brush_options` | Brush size, hardness, spacing, angle, aspect ratio, force |
+| `gimp_get_image_resolution` / `gimp_set_image_resolution` | Print resolution (DPI) and unit |
+| `gimp_resize_image_to_layers` | Shrink the canvas to the layer bounds |
+| `gimp_convert_image_mode` | RGB / GRAY / INDEXED (dither, palette, colours) |
+| `gimp_set_image_precision` | U8/U16/U32/HALF/FLOAT/DOUBLE with linearity |
+| `gimp_get_image_thumbnail` | Base64 PNG thumbnail with dimensions |
+| `gimp_undo_group_start` / `gimp_undo_group_end` | Collapse edits into one undo step |
+| `gimp_set_undo_enabled` | Enable/disable the image undo stack |
+| `gimp_get_selected_layers` / `gimp_set_selected_layers` | Read or set the layer selection |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

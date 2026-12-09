@@ -1496,6 +1496,98 @@ def gimp_set_brush_options(size: Optional[float] = None, hardness: Optional[floa
     return execute_cmd("set_brush_options", params)
 
 
+@mcp.tool()
+def gimp_get_image_resolution(image_id: int) -> str:
+    """Report an image's resolution and unit."""
+    return execute_cmd("image_resolution_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_image_resolution(image_id: int, x: float = 300.0, y: Optional[float] = None,
+                              unit: Optional[str] = None) -> str:
+    """Set print resolution (DPI) and optionally the unit: PIXEL, INCH, MM, POINT, PERCENT."""
+    params = {"image_id": image_id, "x": x}
+    if y is not None:
+        params["y"] = y
+    if unit is not None:
+        params["unit"] = unit
+    return execute_cmd("image_resolution_set", params)
+
+
+@mcp.tool()
+def gimp_resize_image_to_layers(image_id: int) -> str:
+    """Resize the canvas to the bounding box of all layers."""
+    return execute_cmd("image_resize_to_layers", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_convert_image_mode(image_id: int, mode: str = "RGB", dither: str = "NONE",
+                            palette_type: str = "GENERATE", colors: int = 256,
+                            alpha_dither: bool = False, remove_unused: bool = True) -> str:
+    """Convert the image colour mode: RGB, GRAY, or INDEXED.
+    For INDEXED: dither NONE/FS/FS_LOWBLEED/FIXED, palette GENERATE/MONO/WEB/CUSTOM, colors 2-256.
+    """
+    return execute_cmd("image_convert_mode", {
+        "image_id": image_id,
+        "mode": mode,
+        "dither": dither,
+        "palette_type": palette_type,
+        "colors": colors,
+        "alpha_dither": alpha_dither,
+        "remove_unused": remove_unused,
+    })
+
+
+@mcp.tool()
+def gimp_set_image_precision(image_id: int, precision: str = "U8_NON_LINEAR") -> str:
+    """Convert the image precision: U8/U16/U32/HALF/FLOAT/DOUBLE with _NON_LINEAR/_LINEAR/_PERCEPTUAL."""
+    return execute_cmd("image_set_precision", {"image_id": image_id, "precision": precision})
+
+
+@mcp.tool()
+def gimp_get_image_thumbnail(image_id: int, width: int = 128, height: int = 128,
+                             alpha: str = "KEEP_ALPHA") -> str:
+    """Render a thumbnail as base64 PNG data with its dimensions.
+    alpha: KEEP_ALPHA, LARGE_CHECKS, or SMALL_CHECKS (checkerboard for transparency).
+    """
+    return execute_cmd("image_thumbnail", {
+        "image_id": image_id,
+        "width": width,
+        "height": height,
+        "alpha": alpha,
+    })
+
+
+@mcp.tool()
+def gimp_undo_group_start(image_id: int) -> str:
+    """Open an undo group so following edits collapse into one undo step."""
+    return execute_cmd("undo_group_start", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_undo_group_end(image_id: int) -> str:
+    """Close the undo group opened by gimp_undo_group_start."""
+    return execute_cmd("undo_group_end", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_undo_enabled(image_id: int, enabled: bool = True) -> str:
+    """Enable or disable the image's undo stack (disable for bulk scripted edits)."""
+    return execute_cmd("undo_enable", {"image_id": image_id, "enabled": enabled})
+
+
+@mcp.tool()
+def gimp_get_selected_layers(image_id: int) -> str:
+    """List the image's selected layers."""
+    return execute_cmd("selected_layers_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_selected_layers(image_id: int, layer_ids: list) -> str:
+    """Select specific layers (non-empty list of layer ids)."""
+    return execute_cmd("selected_layers_set", {"image_id": image_id, "layer_ids": layer_ids})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

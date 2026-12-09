@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **120 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **131 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -31,6 +31,10 @@ guide_add, guide_list, guide_delete, guide_find, grid_get, grid_set,
 sample_add, sample_list, sample_get, sample_delete,
 context_get, context_reset, set_resource, list_resources,
 set_sample_options, set_interpolation, set_line_options, set_brush_options,
+image_resolution_get, image_resolution_set, image_resize_to_layers,
+image_convert_mode, image_set_precision, image_thumbnail,
+undo_group_start, undo_group_end, undo_enable,
+selected_layers_get, selected_layers_set,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -55,19 +59,22 @@ first-class tools.
 
 - [x] Scale image (`gimp-image-scale`)
 - [x] Resize image / print size (`gimp-image-resize`, exposed as `resize_canvas`)
-- [ ] Set/get resolution and unit (`gimp-image-set-resolution`, `gimp-image-get-resolution`, `gimp-image-set-unit`)
+- [x] Set/get resolution and unit (`gimp_get_image_resolution`, `gimp_set_image_resolution`)
 - [x] Duplicate image
 - [x] Close/delete image (`gimp_close_image`: deletes the displays the server created first; user-opened tabs cannot be closed through the PDB)
 - [x] Flatten image (`gimp-image-flatten`)
 - [x] Merge visible layers (`gimp-image-merge-visible-layers`)
-- [ ] Resize image to layers/content (`gimp-image-resize-to-layers`)
-- [ ] Convert color mode: RGB, grayscale, indexed (`gimp-image-convert-*`)
-- [ ] Set precision and dither matrix (`gimp-image-set-precision`, `gimp-image-convert-set-dither-matrix`)
+- [x] Resize image to layers/content (`gimp_resize_image_to_layers`)
+- [x] Convert color mode: RGB, grayscale, indexed (`gimp_convert_image_mode`)
+- [x] Set precision (`gimp_set_image_precision`)
+- [ ] Dither matrix (`gimp-image-convert-set-dither-matrix`)
 - [ ] Assign/convert color profile; soft-proofing and out-of-gamut settings
 - [ ] Image metadata/parasites and exported-file lookup
-- [ ] Image thumbnails (`gimp-image-get-thumbnail`, `gimp-file-create-thumbnail`)
-- [ ] Undo groups, undo enable/disable, redo (`gimp-image-undo-*`)
-- [ ] Selected layers/drawables/channels/paths setters and getters
+- [x] Image thumbnails as base64 PNG (`gimp_get_image_thumbnail`, GdkPixbuf)
+- [x] Undo groups and undo enable/disable (`gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_enabled`)
+- [ ] Redo — GIMP 3 has no undo/redo PDB procedure
+- [x] Selected layers getters/setters (`gimp_get_selected_layers`, `gimp_set_selected_layers`)
+- [ ] Selected drawables/channels/paths getters/setters
 - [ ] Default new-layer mode/name; image color picker
 - [x] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
 - [x] Import/export paths from file (`gimp_import_paths`, `gimp_export_path`)
@@ -244,7 +251,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 205 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 225 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -280,6 +287,9 @@ These are not GIMP features, but they block reliable coverage.
 - Stroke width for `gimp_stroke_selection` and `gimp_stroke_path` follows the **brush size**; `gimp_set_line_options(width)` sets the context value without changing those strokes.
 - `Gimp.brushes_get_list()` requires a filter argument (pass `""` for all), while the pattern/gradient/palette/font list functions accept no argument.
 - `gimp_fill` sets the context foreground colour as a side effect, so a later stroke paints in that colour unless it is reset.
+- `Image.get_thumbnail()` returns a **GdkPixbuf**, not a GimpImage; `save_to_bufferv` yields an `(ok, buffer)` tuple through GI.
+- `Gimp.PixbufTransparency` offers KEEP_ALPHA, LARGE_CHECKS, and SMALL_CHECKS (there is no `ALPHA_TRANSPARENCY`).
+- `Image.get_resolution()` returns `(ok, x, y)`, and `Image.undo_enable()`/`undo_disable()` take no argument (they are separate toggles, not a boolean setter).
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority

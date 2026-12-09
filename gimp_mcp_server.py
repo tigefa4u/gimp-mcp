@@ -11,6 +11,7 @@ from gi.repository import Gimp, Gegl, GLib, Gio, GObject
 
 import os
 import sys
+import base64
 import json
 import socket
 import threading
@@ -246,6 +247,17 @@ class MCPServer:
             "set_interpolation": self._cmd_set_interpolation,
             "set_line_options": self._cmd_set_line_options,
             "set_brush_options": self._cmd_set_brush_options,
+            "image_resolution_get": self._cmd_get_image_resolution,
+            "image_resolution_set": self._cmd_set_image_resolution,
+            "image_resize_to_layers": self._cmd_resize_image_to_layers,
+            "image_convert_mode": self._cmd_convert_image_mode,
+            "image_set_precision": self._cmd_set_image_precision,
+            "image_thumbnail": self._cmd_get_image_thumbnail,
+            "undo_group_start": self._cmd_undo_group_start,
+            "undo_group_end": self._cmd_undo_group_end,
+            "undo_enable": self._cmd_set_undo_enabled,
+            "selected_layers_get": self._cmd_get_selected_layers,
+            "selected_layers_set": self._cmd_set_selected_layers,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -2266,6 +2278,239 @@ class MCPServer:
             "hardness": snapshot["brush_hardness"],
             "spacing": snapshot["brush_spacing"],
         }}
+
+    # Image resolution, mode, precision, undo groups --------------------------
+
+    def _image_resolution(self, img):
+        ok, xresolution, yresolution = img.get_resolution()
+        unit = img.get_unit()
+        return {
+            "resolution_x": xresolution,
+            "resolution_y": yresolution,
+            "unit": unit.get_name() if hasattr(unit, "get_name") else str(unit),
+        }
+
+    def _cmd_get_image_resolution(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        return {"status": "success", "result": self._image_resolution(img)}
+
+    def _cmd_set_image_resolution(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            xresolution = float(params.get("x", params.get("xresolution", 300.0)))
+            yresolution = float(params.get("y", params.get("yresolution", xresolution)))
+            unit = self._unit(params["unit"]) if params.get("unit") is not None else None
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if xresolution <= 0 or yresolution <= 0:
+            return {"status": "error", "message": "resolution must be positive"}
+        img.set_resolution(xresolution, yresolution)
+        if unit is not None:
+            img.set_unit(unit)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._image_resolution(img)}
+
+    def _cmd_resize_image_to_layers(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = img.resize_to_layers()
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "resized": bool(ok),
+                "width": img.get_width(),
+                "height": img.get_height(),
+            },
+        }
+
+    def _cmd_convert_image_mode(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        mode = str(params.get("mode", "RGB")).upper()
+        try:
+            if mode in ("RGB", "RGB8"):
+                ok = img.convert_rgb()
+            elif mode in ("GRAY", "GRAYSCALE", "GREY"):
+                ok = img.convert_grayscale()
+            elif mode == "INDEXED":
+                dither_name = str(params.get("dither", "NONE")).upper()
+                palette_name = str(params.get("palette_type", "GENERATE")).upper()
+                try:
+                    dither = getattr(Gimp.ConvertDitherType, dither_name)
+                except AttributeError:
+                    dithers = ", ".join(n for n in dir(Gimp.ConvertDitherType) if n.isupper())
+                    return {"status": "error", "message": f"Unknown dither {dither_name!r} (use {dithers})"}
+                try:
+                    palette_type = getattr(Gimp.ConvertPaletteType, palette_name)
+                except AttributeError:
+                    palettes = ", ".join(n for n in dir(Gimp.ConvertPaletteType) if n.isupper())
+                    return {"status": "error", "message": f"Unknown palette type {palette_name!r} (use {palettes})"}
+                colors = int(params.get("colors", 256))
+                if not 2 <= colors <= 256:
+                    return {"status": "error", "message": "colors must be between 2 and 256"}
+                ok = img.convert_indexed(
+                    dither, palette_type, colors,
+                    bool(params.get("alpha_dither", False)),
+                    bool(params.get("remove_unused", True)),
+                    str(params.get("palette", "") or ""),
+                )
+            else:
+                return {"status": "error", "message": f"Unknown mode {mode!r} (use RGB, GRAY, or INDEXED)"}
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "converted": bool(ok),
+                "mode": mode,
+                "base_type": int(img.get_base_type()),
+                "width": img.get_width(),
+                "height": img.get_height(),
+            },
+        }
+
+    def _cmd_set_image_precision(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        name = str(params.get("precision", "")).upper()
+        try:
+            precision = getattr(Gimp.Precision, name)
+        except AttributeError:
+            # "U8" alone is ambiguous in GIMP 3; accept the common shorthand.
+            shorthand = {"U8": "U8_NON_LINEAR", "U16": "U16_NON_LINEAR", "HALF": "HALF_NON_LINEAR",
+                         "FLOAT": "FLOAT_NON_LINEAR", "DOUBLE": "DOUBLE_NON_LINEAR"}
+            if name in shorthand:
+                precision = getattr(Gimp.Precision, shorthand[name])
+            else:
+                values = ", ".join(n for n in dir(Gimp.Precision) if n.isupper())
+                return {"status": "error", "message": f"Unknown precision {name!r} (use {values})"}
+        ok = img.convert_precision(precision)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "converted": bool(ok),
+                "precision": self._enum_name(img.get_precision()),
+                "width": img.get_width(),
+                "height": img.get_height(),
+            },
+        }
+
+    def _cmd_get_image_thumbnail(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            width = int(params.get("width", 128))
+            height = int(params.get("height", 128))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+        alpha_name = str(params.get("alpha", "KEEP_ALPHA")).upper()
+        try:
+            from gi.repository import GdkPixbuf
+        except ImportError:
+            return {"status": "error", "message": "GdkPixbuf is not available in this GIMP build"}
+        try:
+            alpha = getattr(Gimp.PixbufTransparency, alpha_name)
+        except AttributeError:
+            values = ", ".join(n for n in dir(Gimp.PixbufTransparency) if n.isupper())
+            return {"status": "error", "message": f"Unknown alpha mode {alpha_name!r} (use {values})"}
+        try:
+            pixbuf = img.get_thumbnail(width, height, alpha)
+            if pixbuf is None:
+                return {"status": "error", "message": "Could not build a thumbnail"}
+            outcome = pixbuf.save_to_bufferv("png", [], [])
+            # GI returns (success, buffer) for this out-parameter function.
+            if isinstance(outcome, tuple):
+                ok, data = outcome[0], outcome[1] if len(outcome) > 1 else b""
+                if not ok:
+                    return {"status": "error", "message": "Could not encode the thumbnail as PNG"}
+            else:
+                data = outcome
+            if not isinstance(data, (bytes, bytearray)):
+                data = bytes(data)
+        except Exception as e:
+            return {"status": "error", "message": f"Thumbnail failed: {e}"}
+        return {
+            "status": "success",
+            "result": {
+                "width": pixbuf.get_width(),
+                "height": pixbuf.get_height(),
+                "bytes": len(data),
+                "format": "png",
+                "png_base64": base64.b64encode(data).decode("ascii"),
+            },
+        }
+
+    def _cmd_undo_group_start(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = img.undo_group_start()
+        return {"status": "success", "result": {"started": bool(ok)}}
+
+    def _cmd_undo_group_end(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = img.undo_group_end()
+        return {"status": "success", "result": {"ended": bool(ok)}}
+
+    def _cmd_set_undo_enabled(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if "enabled" not in params:
+            return {"status": "error", "message": "Missing 'enabled'"}
+        if bool(params["enabled"]):
+            img.undo_enable()
+        else:
+            img.undo_disable()
+        return {
+            "status": "success",
+            "result": {"undo_enabled": bool(img.undo_is_enabled())},
+        }
+
+    def _cmd_get_selected_layers(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layers = [self._layer_info(layer) for layer in img.get_selected_layers()]
+        return {"status": "success", "result": layers, "count": len(layers)}
+
+    def _cmd_set_selected_layers(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        layer_ids = params.get("layer_ids")
+        if not isinstance(layer_ids, (list, tuple)) or not layer_ids:
+            return {"status": "error", "message": "'layer_ids' must be a non-empty list"}
+        layers = []
+        for layer_id in layer_ids:
+            layer, err = self._layer_of_image(img, layer_id, required=True)
+            if err:
+                return err
+            layers.append(layer)
+        ok = img.set_selected_layers(layers)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "layer_ids": [layer.get_id() for layer in img.get_selected_layers()],
+            },
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

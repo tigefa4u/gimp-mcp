@@ -1588,6 +1588,48 @@ def gimp_set_selected_layers(image_id: int, layer_ids: list) -> str:
     return execute_cmd("selected_layers_set", {"image_id": image_id, "layer_ids": layer_ids})
 
 
+@mcp.tool()
+def gimp_list_load_formats() -> str:
+    """List the file formats GIMP can load (91 procedures)."""
+    return execute_cmd("list_load_formats")
+
+
+@mcp.tool()
+def gimp_load_layer(image_id: int, file_path: str) -> str:
+    """Load a file as a new layer in an existing image."""
+    return execute_cmd("load_layer", {"image_id": image_id, "path": file_path})
+
+
+@mcp.tool()
+def gimp_load_layers(image_id: int, file_path: str) -> str:
+    """Load every layer of a file (e.g. an XCF) into an existing image."""
+    return execute_cmd("load_layers", {"image_id": image_id, "path": file_path})
+
+
+@mcp.tool()
+def gimp_save_xcf(image_id: int, file_path: str) -> str:
+    """Save the image as a layered XCF file."""
+    return execute_cmd("save_xcf", {"image_id": image_id, "path": file_path})
+
+
+@mcp.tool()
+def gimp_get_image_file(image_id: int) -> str:
+    """Report the image's native file and last exported file, with existence checks."""
+    return execute_cmd("image_file_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_get_image_metadata(image_id: int) -> str:
+    """Report comment, MIME type, colorspace, EXIF/IPTC tag names, and camera fields."""
+    return execute_cmd("image_metadata_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_image_comment(image_id: int, comment: str = "") -> str:
+    """Set the image comment; an empty string clears it."""
+    return execute_cmd("image_comment_set", {"image_id": image_id, "comment": comment})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

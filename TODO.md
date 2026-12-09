@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **131 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **138 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -35,6 +35,8 @@ image_resolution_get, image_resolution_set, image_resize_to_layers,
 image_convert_mode, image_set_precision, image_thumbnail,
 undo_group_start, undo_group_end, undo_enable,
 selected_layers_get, selected_layers_set,
+list_load_formats, load_layer, load_layers, save_xcf,
+image_file_get, image_metadata_get, image_comment_set,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -69,7 +71,8 @@ first-class tools.
 - [x] Set precision (`gimp_set_image_precision`)
 - [ ] Dither matrix (`gimp-image-convert-set-dither-matrix`)
 - [ ] Assign/convert color profile; soft-proofing and out-of-gamut settings
-- [ ] Image metadata/parasites and exported-file lookup
+- [x] Exported-file lookup (`gimp_get_image_file`)
+- [ ] Parasites
 - [x] Image thumbnails as base64 PNG (`gimp_get_image_thumbnail`, GdkPixbuf)
 - [x] Undo groups and undo enable/disable (`gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_enabled`)
 - [ ] Redo — GIMP 3 has no undo/redo PDB procedure
@@ -191,13 +194,17 @@ first-class tools.
 - [x] Export format discovery (`gimp_list_export_formats`, 60 procedures) and option introspection (`gimp_get_export_options`)
 - [x] Save/export as with overwrite, plus export-option introspection
 - [x] GIMP brush/pattern/gradient/palette resource formats (GBR/GIH/PAT/XMC) on the export side
-- [ ] Per-format load options (`file-*-load` configuration)
+- [x] Load-format discovery (`gimp_list_load_formats`, 91 loaders); GIMP 3 load procedures take only (run-mode, file), so per-format load options no longer exist
+- [x] Load a file as a layer or as all its layers (`gimp_load_layer`, `gimp_load_layers`)
 - [ ] Export selection only
-- [ ] XCF save and layered export
-- [ ] Metadata/EXIF/IPTC/XMP preservation and editing
+- [x] XCF save and layered round-trip (`gimp_save_xcf`, `gimp_load_layers`)
+- [x] Read image comment, MIME type, colorspace, EXIF/IPTC tag names, camera fields (`gimp_get_image_metadata`)
+- [x] Set an image comment (`gimp_set_image_comment`; clearing is impossible in 3.2)
+- [ ] Edit EXIF/XMP values and preserve them on export
 - [ ] Raw loaders and thumbnails
-- [ ] Load layers vs whole image (`gimp-file-load-layer(s)`)
-- [ ] File format capability discovery (loaders, MIME types)
+
+- [x] Loader discovery (`gimp_list_load_formats`)
+- [ ] MIME-type mapping per format
 
 ### 10. Guides, grids, sample points
 
@@ -251,7 +258,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 225 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 239 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -290,12 +297,15 @@ These are not GIMP features, but they block reliable coverage.
 - `Image.get_thumbnail()` returns a **GdkPixbuf**, not a GimpImage; `save_to_bufferv` yields an `(ok, buffer)` tuple through GI.
 - `Gimp.PixbufTransparency` offers KEEP_ALPHA, LARGE_CHECKS, and SMALL_CHECKS (there is no `ALPHA_TRANSPARENCY`).
 - `Image.get_resolution()` returns `(ok, x, y)`, and `Image.undo_enable()`/`undo_disable()` take no argument (they are separate toggles, not a boolean setter).
+- `gimp_set_image_comment` cannot clear a comment: `clear_comment()` is a no-op on the image and `set_comment("")` writes an XMP `lang="x-default"` stub, so empty comments are rejected.
+- `gimp_export_image` (format procedures) does not update the image's file/exported paths; `gimp_save_image` (Gimp.file_save) sets both, and `gimp_get_image_file` reports them.
+- `Gimp.MetadataColorspace` exposes `.name` but no `.value_nick`; enum formatting falls back to `.name`.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: file load options, stroke transforms, palette entries.
+2. **P1**: stroke transforms, palette entries, text details, filters.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

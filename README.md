@@ -208,6 +208,11 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_undo_group_start` / `gimp_undo_group_end` | Collapse edits into one undo step |
 | `gimp_set_undo_enabled` | Enable/disable the image undo stack |
 | `gimp_get_selected_layers` / `gimp_set_selected_layers` | Read or set the layer selection |
+| `gimp_list_load_formats` | List the 91 file loaders |
+| `gimp_load_layer` / `gimp_load_layers` | Load a file as one layer / all its layers |
+| `gimp_save_xcf` | Save a layered XCF (records it as the native file) |
+| `gimp_get_image_file` | Native and exported file paths with existence checks |
+| `gimp_get_image_metadata` / `gimp_set_image_comment` | Metadata summary; set the image comment |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

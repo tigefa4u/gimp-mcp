@@ -258,6 +258,13 @@ class MCPServer:
             "undo_enable": self._cmd_set_undo_enabled,
             "selected_layers_get": self._cmd_get_selected_layers,
             "selected_layers_set": self._cmd_set_selected_layers,
+            "list_load_formats": self._cmd_list_load_formats,
+            "load_layer": self._cmd_load_layer,
+            "load_layers": self._cmd_load_layers,
+            "save_xcf": self._cmd_save_xcf,
+            "image_file_get": self._cmd_get_image_file,
+            "image_metadata_get": self._cmd_get_image_metadata,
+            "image_comment_set": self._cmd_set_image_comment,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -956,7 +963,10 @@ class MCPServer:
 
     def _enum_name(self, value):
         nick = getattr(value, "value_nick", None)
-        # value_nick uses hyphens ("rgb-red"); normalize to the enum member name
+        if not nick:
+            # Some GI enums (e.g. Gimp.MetadataColorspace) expose only .name.
+            nick = getattr(value, "value_name", None) or getattr(value, "name", None)
+        # Nicknames use hyphens ("rgb-red"); normalize to the member name
         # ("RGB_RED") so output matches what the tools accept as input.
         return nick.upper().replace("-", "_") if nick else str(value)
 
@@ -2511,6 +2521,198 @@ class MCPServer:
                 "layer_ids": [layer.get_id() for layer in img.get_selected_layers()],
             },
         }
+
+    # Loading, XCF, file lookup, metadata -------------------------------------
+
+    def _cmd_list_load_formats(self, params):
+        names = [
+            name
+            for name in Gimp.get_pdb().query_procedures("", "", "", "", "", "", "", "")
+            if name.startswith("file-") and name.endswith("-load")
+        ]
+        formats = sorted(name[len("file-"):-len("-load")] for name in names)
+        return {
+            "status": "success",
+            "result": {
+                "formats": [{"format": name, "procedure": f"file-{name}-load"} for name in formats],
+                "count": len(formats),
+                "note": "GIMP 3 loader procedures take only (run-mode, file); open_file / load_layer detect the format themselves",
+            },
+        }
+
+    def _cmd_load_layer(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        file_path = os.path.abspath(os.path.expanduser(str(file_path)))
+        if not os.path.exists(file_path):
+            return {"status": "error", "message": f"File does not exist: {file_path}"}
+        try:
+            res = self._pdb_run(
+                "gimp-file-load-layer",
+                **{"run-mode": Gimp.RunMode.NONINTERACTIVE, "image": img,
+                   "file": Gio.File.new_for_path(file_path)},
+            )
+            layer = res.index(1)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not load a layer from {file_path}: {e}"}
+        if not layer:
+            return {"status": "error", "message": f"{file_path} produced no layer"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._layer_info(layer)}
+
+    def _cmd_load_layers(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        file_path = os.path.abspath(os.path.expanduser(str(file_path)))
+        if not os.path.exists(file_path):
+            return {"status": "error", "message": f"File does not exist: {file_path}"}
+        try:
+            res = self._pdb_run(
+                "gimp-file-load-layers",
+                **{"run-mode": Gimp.RunMode.NONINTERACTIVE, "image": img,
+                   "file": Gio.File.new_for_path(file_path)},
+            )
+            layers = self._pdb_return_list(res, 1)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not load layers from {file_path}: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "layers": [self._layer_info(layer) for layer in layers],
+                "count": len(layers),
+                "file_path": file_path,
+            },
+        }
+
+    def _cmd_save_xcf(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        file_path = os.path.abspath(os.path.expanduser(str(file_path)))
+        parent_dir = os.path.dirname(file_path)
+        if parent_dir and not os.path.exists(parent_dir):
+            os.makedirs(parent_dir, exist_ok=True)
+        try:
+            # Gimp.file_save writes the layered XCF and records it as the image's
+            # native file, which gimp-xcf-save does not do.
+            saved = Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, img, Gio.File.new_for_path(file_path))
+        except Exception as e:
+            return {"status": "error", "message": f"XCF save failed: {e}"}
+        if not saved:
+            return {"status": "error", "message": f"Could not save the XCF to {file_path}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "saved": True,
+                "file_path": file_path,
+                "exists": os.path.exists(file_path),
+                "bytes": os.path.getsize(file_path) if os.path.exists(file_path) else 0,
+                "layers": len(img.get_layers()),
+            },
+        }
+
+    def _cmd_get_image_file(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        native = img.get_file()
+        exported = img.get_exported_file()
+        native_path = native.get_path() if native is not None else None
+        exported_path = exported.get_path() if exported is not None else None
+        return {
+            "status": "success",
+            "result": {
+                "file_path": native_path,
+                "file_exists": bool(native_path and os.path.exists(native_path)),
+                "exported_path": exported_path,
+                "exported_exists": bool(exported_path and os.path.exists(exported_path)),
+            },
+        }
+
+    def _metadata_summary(self, img):
+        metadata = img.get_metadata()
+        if metadata is None:
+            return None
+        def safe(getter):
+            try:
+                return getter()
+            except Exception:
+                return None
+        colorspace = safe(metadata.get_colorspace)
+        summary = {
+            "comment": safe(metadata.get_comment),
+            "mime_type": safe(metadata.get_mime_type),
+            "colorspace": self._enum_name(colorspace) if colorspace is not None else None,
+            "exif_tags": sorted(safe(metadata.get_exif_tags) or []),
+            "iptc_tags": sorted(safe(metadata.get_iptc_tags) or []),
+        }
+        for name in ("get_pixel_width", "get_pixel_height", "get_iso_speed", "get_exposure_time",
+                     "get_fnumber", "get_orientation"):
+            summary[name[len("get_"):]] = safe(getattr(metadata, name, lambda: None))
+        return summary
+
+    def _cmd_get_image_metadata(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        summary = self._metadata_summary(img)
+        if summary is None:
+            return {"status": "error", "message": "Image has no metadata object"}
+        return {"status": "success", "result": summary}
+
+    def _cmd_set_image_comment(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if "comment" not in params:
+            return {"status": "error", "message": "Missing 'comment'"}
+        metadata = img.get_metadata()
+        if metadata is None:
+            return {"status": "error", "message": "Image has no metadata object"}
+        comment = "" if params["comment"] is None else str(params["comment"])
+        if not comment:
+            # clear_comment() and set_comment("") both fail to remove it in 3.2
+            # (the latter writes an XMP stub), so refuse instead of lying.
+            return {
+                "status": "error",
+                "message": "GIMP 3.2 cannot clear an image comment; pass a non-empty 'comment'",
+            }
+        try:
+            metadata.set_comment(comment)
+            img.set_metadata(metadata)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not set the comment: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"comment": self._metadata_summary(img).get("comment")},
+        }
+
+    def _pdb_return_list(self, res, index):
+        """Decode a boxed object-array return into a list of GI objects."""
+        try:
+            return list(res.get_core_object_array(index))
+        except Exception:
+            value = res.index(index)
+            if value is None:
+                return []
+            try:
+                return list(value)
+            except TypeError:
+                return [value]
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

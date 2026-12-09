@@ -786,6 +786,55 @@ def test_image_lifecycle(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_files_metadata(bridge, workdir):
+    section("loading, XCF, file lookup, metadata")
+    layers = bridge.ok("list_load_formats")
+    check("load formats listed", layers["count"] >= 80, str(layers["count"]))
+    check("png loader present", any(f["format"] == "png" for f in layers["formats"]), "")
+
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        bridge.ok("layer_new", image_id=image_id, name="second", width=40, height=30)
+        xcf = os.path.join(workdir, "test.xcf")
+        saved = bridge.ok("save_xcf", image_id=image_id, path=xcf)
+        check("xcf saved with both layers", saved["exists"] and saved["layers"] == 2, str(saved))
+        info = bridge.ok("image_file_get", image_id=image_id)
+        check("xcf becomes the native file", info["file_path"] == xcf and info["file_exists"] is True, str(info))
+
+        png = os.path.join(workdir, "layer.png")
+        # save_image goes through Gimp.file_save, which records file + exported paths.
+        bridge.ok("file_save", image_id=image_id, path=png)
+        export_info = bridge.ok("image_file_get", image_id=image_id)
+        check("saved file is recorded",
+              export_info["exported_path"] == png and export_info["exported_exists"] is True, str(export_info))
+
+        target = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+        target_id = target["image_id"]
+        loaded = bridge.ok("load_layer", image_id=target_id, path=png)
+        check("load_layer adds a layer", loaded["width"] == 40 and loaded["height"] == 30, str(loaded))
+        check("load_layer needs a file", "does not exist" in bridge.err(
+            "load_layer", image_id=target_id, path=os.path.join(workdir, "nope.png")))
+
+        many = bridge.ok("load_layers", image_id=target_id, path=xcf)
+        check("load_layers imports the XCF layers", many["count"] == 2,
+              str([layer["name"] for layer in many["layers"]]))
+        bridge.ok("close_image", image_id=target_id)
+
+        metadata = bridge.ok("image_metadata_get", image_id=image_id)
+        check("metadata reports mime type", metadata["mime_type"] == "image/jpeg", str(metadata["mime_type"]))
+        check("metadata reports exif tags", len(metadata["exif_tags"]) >= 4, str(metadata["exif_tags"][:3]))
+        check("metadata colorspace", metadata["colorspace"] == "SRGB", str(metadata["colorspace"]))
+
+        commented = bridge.ok("image_comment_set", image_id=image_id, comment="hello world")
+        check("comment applied", commented["comment"] == "hello world", str(commented))
+        check("comment read back", bridge.ok("image_metadata_get", image_id=image_id)["comment"] == "hello world")
+        check("empty comment refused", "cannot clear an image comment" in bridge.err(
+            "image_comment_set", image_id=image_id, comment=""))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -896,6 +945,7 @@ def main():
         test_guides_grid_samples(bridge)
         test_context(bridge)
         test_image_lifecycle(bridge, workdir)
+        test_files_metadata(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

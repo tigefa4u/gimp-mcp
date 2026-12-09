@@ -218,8 +218,9 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [ ] Automated tests: headless integration, GUI smoke, selection/crop, file formats, invalid inputs
-- [ ] Regression tests for the `select_polygon` crash and context-feather leak
+- [x] Automated tests: headless integration, selections, crop, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 65 checks)
+- [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
+- [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
 - [ ] Installer/version checks for GIMP 3.x; make the unsupported 2.10 boundary explicit
 - [ ] Release/versioning and changelog process
@@ -243,12 +244,12 @@ These are not GIMP features, but they block reliable coverage.
 - `Gegl.Color.new()` silently returns a cyan fallback for unparsable strings; colors are validated against that fallback.
 - File export options are passed through to the format procedure's typed properties; value ranges are not validated (e.g. TIFF `compression` is a free-form string, PNG `compression` is a 0-9 int).
 - No generic file-export-options support in `gimp_save_image`; use `gimp_export_image` for options.
-- No automated test suite yet.
+- The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids, automated tests.
+2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

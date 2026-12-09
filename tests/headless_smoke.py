@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Headless smoke test for the gimp-mcp bridge.
+
+Runs a representative slice of the tool surface over the raw newline-JSON
+socket, optionally starting an isolated GIMP (`--new-instance`, no GUI) on a
+spare port and shutting it down afterwards. Never touches a live GIMP session.
+
+    python3 tests/headless_smoke.py --start
+
+The plug-in must be installed first (`python3 install.py`). Pixel assertions
+need Pillow; without it they are skipped and reported as such.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+try:
+    from PIL import Image
+except ImportError:  # pixel assertions become skips
+    Image = None
+
+RESULTS = []
+
+
+def check(label, condition, detail=""):
+    ok = bool(condition)
+    RESULTS.append((label, ok, detail))
+    print(f"{'ok  ' if ok else 'FAIL'} {label}" + (f"  {detail}" if detail else ""))
+    return ok
+
+
+def skip(label, reason):
+    RESULTS.append((label, None, reason))
+    print(f"skip {label}  {reason}")
+
+
+def section(name):
+    print(f"\n--- {name} ---")
+
+
+class Bridge:
+    def __init__(self, host, port, timeout=60.0):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.f = self.sock.makefile("rw", encoding="utf-8")
+
+    def call(self, command, **params):
+        self.f.write(json.dumps({"command": command, "params": params}) + "\n")
+        self.f.flush()
+        line = self.f.readline()
+        if not line:
+            raise RuntimeError(f"{command}: the plug-in closed the connection")
+        return json.loads(line)
+
+    def ok(self, command, **params):
+        response = self.call(command, **params)
+        if response.get("status") != "success":
+            raise RuntimeError(f"{command}: {response}")
+        return response.get("result")
+
+    def err(self, command, **params):
+        response = self.call(command, **params)
+        if response.get("status") != "error":
+            raise RuntimeError(f"{command} unexpectedly succeeded: {response}")
+        return response.get("message", "")
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------- instance
+
+def gimp_binary(explicit):
+    if explicit:
+        return explicit
+    for name in ("gimp-3.2", "gimp-3.1", "gimp-3.0", "gimp"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def port_open(host, port):
+    try:
+        with socket.create_connection((host, port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def start_instance(binary, port, timeout):
+    batch = f"(gimp-mcp-server RUN-NONINTERACTIVE {port})"
+    command = [binary, "--new-instance", "-i", "--batch-interpreter",
+               "plug-in-script-fu-eval", "-b", batch]
+    log = tempfile.NamedTemporaryFile(prefix="gimp-mcp-smoke-", suffix=".log", delete=False)
+    print("starting: " + " ".join(command))
+    proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if port_open("127.0.0.1", port):
+            return proc, log.name
+        if proc.poll() is not None and not port_open("127.0.0.1", port):
+            with open(log.name, encoding="utf-8", errors="replace") as handle:
+                tail = "".join(handle.readlines()[-15:])
+            print(f"GIMP exited (status {proc.returncode}) before the bridge opened:\n{tail}")
+            return None, log.name
+        time.sleep(0.5)
+    print(f"timed out after {timeout}s waiting for port {port}")
+    return None, log.name
+
+
+def stop_instance(port):
+    """Kill the isolated instance; identified by the port in its batch command."""
+    pattern = f"RUN-NONINTERACTIVE {port}"
+    pids = subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True).stdout.split()
+    for pid in pids:
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+    deadline = time.time() + 10
+    while time.time() < deadline and port_open("127.0.0.1", port):
+        time.sleep(0.3)
+    return not port_open("127.0.0.1", port)
+
+
+# ---------------------------------------------------------------- pixel proof
+
+def pixel(path, x, y):
+    with Image.open(path) as image:
+        return image.convert("RGBA").getpixel((x, y))
+
+
+def pixel_checks(path, expected):
+    if Image is None:
+        skip("pixel proof", "Pillow is not installed")
+        return
+    for label, (x, y), color in expected:
+        check(f"pixel {label}", pixel(path, x, y) == color, str(pixel(path, x, y)))
+
+
+# ---------------------------------------------------------------- suites
+
+def test_basics(bridge):
+    section("bridge")
+    status = bridge.ok("ping")
+    check("ping reports GIMP 3.x", str(status.get("gimp_version", "")).startswith("3."),
+          str(status.get("gimp_version")))
+    check("server is running", status.get("server_running") is True)
+    check("images_open is an int", isinstance(status.get("images_open"), int))
+
+
+def test_drawables(bridge, workdir):
+    section("image, fill, selections, drawing")
+    image = bridge.ok("image_new", width=160, height=120, fill_type="TRANSPARENT")
+    image_id, layer_id = image["image_id"], image["layer_id"]
+    check("image_new dimensions", (image["width"], image["height"]) == (160, 120))
+    check("image_new reports display_id", "display_id" in image, str(image["display_id"]))
+
+    result = bridge.ok("fill", layer_id=layer_id, color="#FF6600")
+    check("fill covers the layer", result["filled"] and result["scope"] == "layer")
+
+    result = bridge.ok("select_rectangle", image_id=image_id, x=10, y=10, width=60, height=40)
+    check("rectangle bounds are exclusive", result["bounds"] == [10, 10, 70, 50], str(result["bounds"]))
+    result = bridge.ok("fill", layer_id=layer_id, color="#00FF00")
+    check("fill honours the selection", result["scope"] == "selection")
+
+    result = bridge.ok("fill_polygon", image_id=image_id, points=[[90, 10], [140, 10], [115, 60]],
+                       color="#1E6BFF", feather=0.0)
+    check("fill_polygon paints and deselects", result["filled"] and result["kept_selection"] is False)
+
+    result = bridge.ok("select_ellipse", image_id=image_id, x=20, y=70, width=60, height=40)
+    check("ellipse bounds", result["bounds"] == [20, 70, 80, 110], str(result["bounds"]))
+    result = bridge.ok("select_round_rectangle", image_id=image_id, x=20, y=70, width=60, height=40,
+                       corner_radius_x=10, corner_radius_y=10)
+    check("round rectangle bounds", result["bounds"] == [20, 70, 80, 110], str(result["bounds"]))
+
+    # A feathered polygon must not leak its feather into the next selection.
+    bridge.ok("select_polygon", image_id=image_id, points=[[5, 5], [25, 5], [15, 25]], feather=6.0)
+    result = bridge.ok("select_rectangle", image_id=image_id, x=10, y=10, width=60, height=40)
+    check("feather does not leak into the next selection", result["bounds"] == [10, 10, 70, 50],
+          str(result["bounds"]))
+    result = bridge.ok("selection_modify", image_id=image_id, operation="GROW", amount=4)
+    check("grow selection", result["bounds"] == [6, 6, 74, 54], str(result["bounds"]))
+    result = bridge.ok("selection_modify", image_id=image_id, operation="SHRINK", amount=2)
+    check("shrink selection", result["bounds"] == [8, 8, 72, 52], str(result["bounds"]))
+    bridge.ok("select_none", image_id=image_id)
+
+    result = bridge.ok("select_contiguous", image_id=image_id, x=30, y=20, threshold=0.05)
+    check("contiguous select finds the green patch", result["bounds"] == [10, 10, 70, 50],
+          str(result["bounds"]))
+    result = bridge.ok("select_by_color", image_id=image_id, color="#1E6BFF", threshold=0.05)
+    check("select_by_color finds the blue polygon", result["non_empty"] is True, str(result["bounds"]))
+    bridge.ok("select_none", image_id=image_id)
+
+    bridge.ok("select_rectangle", image_id=image_id, x=100, y=70, width=40, height=40)
+    result = bridge.ok("stroke_selection", image_id=image_id, layer_id=layer_id, width=4, color="#101010")
+    check("stroke_selection", result["stroked"] is True)
+    bridge.ok("select_none", image_id=image_id)
+
+    out = os.path.join(workdir, "smoke.png")
+    bridge.ok("export_image", image_id=image_id, path=out, options={"compression": 9})
+    pixel_checks(out, [
+        ("background", (5, 115), (255, 102, 0, 255)),
+        ("green rectangle", (40, 30), (0, 255, 0, 255)),
+        ("blue polygon", (115, 30), (30, 107, 255, 255)),
+        ("stroke edge", (100, 90), (16, 16, 16, 255)),
+    ])
+    return image_id
+
+
+def test_image_transforms(bridge):
+    section("image transforms")
+    own = bridge.ok("image_new", width=80, height=60, fill_type="TRANSPARENT")
+    image_id = own["image_id"]
+    try:
+        bridge.ok("fill_polygon", image_id=image_id, points=[[10, 10], [40, 10], [25, 35]], color="#FFFFFF")
+        result = bridge.ok("autocrop", image_id=image_id)
+        check("autocrop trims to the drawing", (result["width"], result["height"]) == (30, 25), str(result))
+        bridge.ok("select_rectangle", image_id=image_id, x=0, y=0, width=20, height=20)
+        result = bridge.ok("crop_to_selection", image_id=image_id)
+        check("crop to selection", (result["width"], result["height"]) == (20, 20), str(result))
+        result = bridge.ok("scale_image", image_id=image_id, width=10, height=10)
+        check("scale image", (result["width"], result["height"]) == (10, 10), str(result))
+        result = bridge.ok("resize_canvas", image_id=image_id, width=20, height=20, offset_x=5, offset_y=5)
+        check("resize canvas", (result["width"], result["height"]) == (20, 20), str(result))
+        duplicate = bridge.ok("duplicate_image", image_id=image_id)
+        check("duplicate image opens a copy",
+              duplicate["image_id"] != image_id and duplicate["source_image_id"] == image_id, str(duplicate))
+        bridge.ok("close_image", image_id=duplicate["image_id"])
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
+def test_layers(bridge, image_id):
+    section("layers, masks, ordering, alpha")
+    top = bridge.ok("layer_new", image_id=image_id, name="top", width=160, height=120)["layer_id"]
+    result = bridge.ok("layer_duplicate", layer_id=top, name="copy")
+    copy_id = result["layer_id"]
+    check("duplicate inserts above the source", result["position"] == 0, str(result["position"]))
+    check("rename duplicate", bridge.ok("layer_set_name", layer_id=copy_id, name="renamed")["name"] == "renamed")
+
+    check("layer resize", bridge.ok("layer_resize", layer_id=top, width=80, height=60,
+                                    offset_x=10, offset_y=5)["width"] == 80)
+    check("layer resize to image", bridge.ok("layer_resize_to_image", layer_id=top)["width"] == 160)
+    check("layer scale", bridge.ok("layer_scale", layer_id=top, width=80, height=60)["height"] == 60)
+
+    mask = bridge.ok("layer_add_mask", layer_id=copy_id, mask_type="WHITE")
+    check("add mask", mask["width"] == 160 and mask["mask_id"])
+    check("show mask", bridge.ok("layer_mask_show", layer_id=copy_id, visible=True)["show_mask"] is True)
+    check("edit mask", bridge.ok("layer_mask_edit", layer_id=copy_id, editing=False)["edit_mask"] is False)
+    check("remove mask", bridge.ok("layer_remove_mask", layer_id=copy_id, mode="DISCARD")["removed"] is True)
+    check("mask ops need a mask",
+          "has no mask" in bridge.err("layer_mask_show", layer_id=copy_id))
+
+    order_before = [layer["id"] for layer in bridge.ok("layer_list", image_id=image_id)]
+    original_position = order_before.index(copy_id)
+    lowered = bridge.ok("layer_lower", layer_id=copy_id)
+    check("lower moves one step", lowered["position"] == original_position + 1, str(lowered["position"]))
+    raised = bridge.ok("layer_raise", layer_id=copy_id)
+    check("raise restores the position", raised["position"] == original_position, str(raised["position"]))
+    check("reorder bounds checked", "between 0 and" in bridge.err("layer_reorder", layer_id=copy_id, position=99))
+
+    check("remove alpha", bridge.ok("layer_remove_alpha", layer_id=top)["has_alpha"] is False)
+    check("add alpha", bridge.ok("layer_add_alpha", layer_id=top)["has_alpha"] is True)
+    info = [layer for layer in bridge.ok("layer_list", image_id=image_id) if layer["id"] == top][0]
+    check("layer info exposes state",
+          {"has_alpha", "has_mask", "show_mask", "edit_mask"} <= set(info), str(sorted(info)))
+
+    count_before = len(bridge.ok("layer_list", image_id=image_id))
+    bridge.ok("merge_down", image_id=image_id, layer_id=copy_id)
+    count_after = len(bridge.ok("layer_list", image_id=image_id))
+    check("merge down reduces the stack", count_after == count_before - 1, f"{count_before} -> {count_after}")
+    bridge.ok("layer_new", image_id=image_id, name="second", width=160, height=120)
+    check("merge visible", bridge.ok("merge_visible_layers", image_id=image_id)["merged"] is True)
+    check("merge visible leaves one layer", len(bridge.ok("layer_list", image_id=image_id)) == 1)
+
+
+def test_export(bridge, image_id, workdir):
+    section("export formats")
+    formats = bridge.ok("list_export_formats")
+    check("export format discovery", formats["count"] >= 50, str(formats["count"]))
+    options = bridge.ok("get_export_options", format="png")
+    names = {option["name"]: option for option in options["options"]}
+    check("png options introspected", "compression" in names and names["compression"]["type"] == "gint")
+    check("jpeg alias resolves", bridge.ok("get_export_options", format="jpg")["procedure"] == "file-jpeg-export")
+
+    small = os.path.join(workdir, "c0.png")
+    large = os.path.join(workdir, "c9.png")
+    bridge.ok("export_image", image_id=image_id, path=small, options={"compression": 0})
+    bridge.ok("export_image", image_id=image_id, path=large, options={"compression": 9})
+    check("png compression changes output size", os.path.getsize(small) > os.path.getsize(large),
+          f"{os.path.getsize(small)} > {os.path.getsize(large)}")
+    jpg = os.path.join(workdir, "q.jpg")
+    bridge.ok("export_image", image_id=image_id, path=jpg, options={"quality": 0.8})
+    check("format inferred from extension", os.path.exists(jpg) and os.path.getsize(jpg) > 0)
+    check("unknown option is refused",
+          "Unknown png option" in bridge.err("export_image", image_id=image_id, path=small, options={"nope": 1}))
+    check("structural option is refused",
+          "set by the tool itself" in bridge.err("export_image", image_id=image_id, path=small, options={"image": 1}))
+    check("unknown format is refused",
+          "No export procedure" in bridge.err("export_image", image_id=image_id, path=os.path.join(workdir, "x.dat"),
+                                              format="nope"))
+
+
+def test_escape_hatches(bridge, image_id):
+    section("pdb and method escape hatches")
+    live_layer = bridge.ok("layer_list", image_id=image_id)[0]["id"]
+    info = bridge.ok("pdb_info", procedure="gimp-image-select-polygon")
+    check("pdb_info returns arguments", any(arg["name"] == "segs" for arg in info["arguments"]))
+
+    message = bridge.err("pdb_call", procedure="gimp-image-select-polygon",
+                         args={"image": image_id, "operation": 2, "segs": [1, 1, 5, 1, 3, 5]})
+    check("array arguments are guided to call_method", "call_method" in message, message[:100])
+
+    result = bridge.ok("call_method", target="image", id=image_id, method="select_polygon",
+                       args=[2, [10.0, 10.0, 60.0, 10.0, 35.0, 50.0]])
+    check("call_method reaches select_polygon", result in (True, None), str(result))
+    bounds = bridge.ok("pdb_call", procedure="gimp-selection-bounds", args={"image": image_id})
+    check("call_method selection applied", bounds[0] is True and bounds[1:5] == [10, 10, 60, 50], str(bounds))
+    bridge.ok("select_none", image_id=image_id)
+
+    bridge.ok("call_method", target="image", id=image_id, method="set_selected_layers", args=[[f"layer:{live_layer}"]])
+    selected = bridge.ok("pdb_call", procedure="gimp-image-get-selected-layers", args={"image": image_id})
+    check("object-array return decoded", isinstance(selected, list) and selected and selected[0]["id"] == live_layer,
+          str(selected))
+
+    check("color reference parsed",
+          bridge.ok("call_method", target="context", method="context_set_foreground",
+                    args=["color:#FF8800"]) is True)
+    check("unknown method refused", "has no method" in bridge.err(
+        "call_method", target="image", id=image_id, method="definitely_not_a_method"))
+
+
+def test_invalid(bridge):
+    section("invalid input")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        check("bad color refused", "Unrecognised color" in bridge.err("fill", layer_id=layer_id, color="not-a-color"))
+        check("zero size refused",
+              "positive" in bridge.err("select_rectangle", image_id=image_id, x=0, y=0, width=0, height=5))
+        check("unknown image refused", "not found" in bridge.err("scale_image", image_id=999999, width=10, height=10))
+        check("unknown layer refused", "not found" in bridge.err("layer_raise", layer_id=999999))
+        message = bridge.err("select_rectangle", image_id=image_id, x=0, y=0, width=5, height=5, operation="BOGUS")
+        check("bad operation refused", "BOGUS" in message and "selection" in message, message[:80])
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9877)
+    parser.add_argument("--start", action="store_true", help="start and stop an isolated headless GIMP")
+    parser.add_argument("--gimp", help="GIMP binary (default: first gimp-3.x in PATH)")
+    parser.add_argument("--timeout", type=int, default=60, help="seconds to wait for the bridge")
+    parser.add_argument("--keep", action="store_true", help="leave the started instance running")
+    args = parser.parse_args()
+
+    instance = None
+    log_path = None
+    if args.start:
+        binary = gimp_binary(args.gimp)
+        if not binary:
+            print("GIMP 3.x not found in PATH; pass --gimp or start the bridge yourself")
+            return 2
+        instance, log_path = start_instance(binary, args.port, args.timeout)
+        if not instance:
+            return 2
+    elif not port_open(args.host, args.port):
+        print(f"nothing listening on {args.host}:{args.port}; pass --start")
+        return 2
+
+    image_id = None
+    workdir = tempfile.mkdtemp(prefix="gimp-mcp-smoke-")
+    try:
+        bridge = Bridge(args.host, args.port, timeout=max(60, args.timeout))
+        test_basics(bridge)
+        image_id = test_drawables(bridge, workdir)
+        test_image_transforms(bridge)
+        test_layers(bridge, image_id)
+        test_export(bridge, image_id, workdir)
+        test_escape_hatches(bridge, image_id)
+        test_invalid(bridge)
+        bridge.close()
+    except Exception as exc:  # noqa: BLE001 - surface the failing call, keep the summary
+        check("suite completed", False, f"{type(exc).__name__}: {exc}")
+    finally:
+        if image_id is not None:
+            try:
+                Bridge(args.host, args.port).call("close_image", image_id=image_id)
+            except Exception:
+                pass
+        if instance and not args.keep:
+            if stop_instance(args.port):
+                print("\nstopped the isolated GIMP instance")
+            else:
+                print(f"\nWARNING: port {args.port} is still open; see {log_path}")
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    failed = [label for label, ok, _ in RESULTS if ok is False]
+    skipped = [label for label, ok, _ in RESULTS if ok is None]
+    total = len([1 for _, ok, _ in RESULTS if ok is not None])
+    print(f"\n{total - len(failed)}/{total} checks passed"
+          + (f", {len(skipped)} skipped" if skipped else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

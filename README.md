@@ -253,13 +253,31 @@ Contributions to GIMP-MCP are welcome! Whether you are fixing bugs, improving GI
    gimp-console -c --batch-interpreter python-fu-eval -b "pass" --quit
    ```
 
-2. **Run the FastMCP bridge**:
+2. **Run the headless smoke test** (60 checks in a few seconds):
+   It starts its own isolated GIMP (`--new-instance`, no GUI, port 9877), exercises
+   image creation, fills, selections, layers/masks, export options, and the
+   `execute_pdb`/`call_method` escape hatches, asserts rendered pixels when Pillow is
+   installed, then shuts the instance down. It never touches a GIMP session you are
+   working in.
+   ```bash
+   python3 install.py                      # the test runs the installed plug-in
+   python3 tests/headless_smoke.py --start
+   ```
+   Against an already running bridge (leaves that instance up):
+   ```bash
+   python3 tests/headless_smoke.py --port 9876
+   ```
+   `--keep` leaves a started instance running; `--gimp <path>` picks a specific binary.
+   A mise task wraps the common case: `mise run test`.
+
+3. **Run the FastMCP bridge**:
    ```bash
    python3 gimp_mcp_client.py
    ```
 
-3. **Verify socket communication**:
-   With GIMP running (or using `gimp-console` in batch mode), test sending commands to verify socket requests and PDB procedures return valid JSON.
+4. **Verify socket communication by hand**:
+   With GIMP running (or using `gimp-console` in batch mode), send a command line to the
+   bridge and read the JSON reply: `printf '{"command":"ping"}\n' | nc 127.0.0.1 9876`
 
 ### Submitting Changes
 

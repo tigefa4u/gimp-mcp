@@ -193,6 +193,13 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_add_guide` / `gimp_list_guides` / `gimp_delete_guide` / `gimp_find_guide` | Manage guides (orientation, position, tolerance search) |
 | `gimp_get_grid` / `gimp_set_grid` | Read or set grid style, spacing, offset, and colors |
 | `gimp_add_sample_point` / `gimp_list_sample_points` / `gimp_get_sample_point` / `gimp_delete_sample_point` | Manage colour sample points |
+| `gimp_get_context` / `gimp_reset_context` | Snapshot or reset the whole paint context |
+| `gimp_set_resource` | Select a brush, pattern, gradient, palette, font, or dynamics |
+| `gimp_list_resources` | List resource names, filterable |
+| `gimp_set_sample_options` | Sampling threshold, merged, criterion, transparency |
+| `gimp_set_interpolation` | NONE / LINEAR / CUBIC / NOHALO / LOHALO |
+| `gimp_set_line_options` | Line width, cap, join, miter limit |
+| `gimp_set_brush_options` | Brush size, hardness, spacing, angle, aspect ratio, force |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

@@ -1421,6 +1421,81 @@ def gimp_delete_sample_point(image_id: int, sample_point_id: int) -> str:
     return execute_cmd("sample_delete", {"image_id": image_id, "sample_point_id": sample_point_id})
 
 
+@mcp.tool()
+def gimp_get_context() -> str:
+    """Snapshot the GIMP context: colours, brush/pattern/gradient/palette/font/dynamics,
+    line width/cap/join, sample threshold/merged/criterion/transparent, interpolation, antialias.
+    """
+    return execute_cmd("context_get")
+
+
+@mcp.tool()
+def gimp_reset_context() -> str:
+    """Reset the context to GIMP's defaults and return the new snapshot."""
+    return execute_cmd("context_reset")
+
+
+@mcp.tool()
+def gimp_set_resource(type: str, name: str) -> str:
+    """Select a context resource. type: brush, pattern, gradient, palette, font, or dynamics."""
+    return execute_cmd("set_resource", {"type": type, "name": name})
+
+
+@mcp.tool()
+def gimp_list_resources(type: str, filter: Optional[str] = None) -> str:
+    """List resource names. type: brush, pattern, gradient, palette, or font."""
+    params = {"type": type}
+    if filter:
+        params["filter"] = filter
+    return execute_cmd("list_resources", params)
+
+
+@mcp.tool()
+def gimp_set_sample_options(threshold: Optional[float] = None, merged: Optional[bool] = None,
+                            criterion: Optional[str] = None, transparent: Optional[bool] = None) -> str:
+    """Adjust color-sampling behaviour (threshold 0-1, merged, criterion, transparent)."""
+    params = {}
+    for key, value in (("threshold", threshold), ("merged", merged),
+                       ("criterion", criterion), ("transparent", transparent)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("set_sample_options", params)
+
+
+@mcp.tool()
+def gimp_set_interpolation(interpolation: str) -> str:
+    """Set the context interpolation: NONE, LINEAR, CUBIC, NOHALO, or LOHALO."""
+    return execute_cmd("set_interpolation", {"interpolation": interpolation})
+
+
+@mcp.tool()
+def gimp_set_line_options(width: Optional[float] = None, cap_style: Optional[str] = None,
+                          join_style: Optional[str] = None, miter_limit: Optional[float] = None) -> str:
+    """Set stroke geometry: width, cap (BUTT/ROUND/SQUARE), join (MITER/ROUND/BEVEL), miter limit."""
+    params = {}
+    for key, value in (("width", width), ("cap_style", cap_style),
+                       ("join_style", join_style), ("miter_limit", miter_limit)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("set_line_options", params)
+
+
+@mcp.tool()
+def gimp_set_brush_options(size: Optional[float] = None, hardness: Optional[float] = None,
+                           spacing: Optional[float] = None, angle: Optional[float] = None,
+                           aspect_ratio: Optional[float] = None, force: Optional[float] = None) -> str:
+    """Tune the active brush: size, hardness (0.0-1.0), spacing (fraction of brush width), angle,
+    aspect ratio, force (0.0-1.0).
+    Stroke width for gimp_stroke_selection / gimp_stroke_path follows the brush size.
+    """
+    params = {}
+    for key, value in (("size", size), ("hardness", hardness), ("spacing", spacing),
+                       ("angle", angle), ("aspect_ratio", aspect_ratio), ("force", force)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("set_brush_options", params)
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

@@ -238,6 +238,14 @@ class MCPServer:
             "sample_list": self._cmd_sample_list,
             "sample_get": self._cmd_sample_get,
             "sample_delete": self._cmd_sample_delete,
+            "context_get": self._cmd_context_get,
+            "context_reset": self._cmd_context_reset,
+            "set_resource": self._cmd_set_resource,
+            "list_resources": self._cmd_list_resources,
+            "set_sample_options": self._cmd_set_sample_options,
+            "set_interpolation": self._cmd_set_interpolation,
+            "set_line_options": self._cmd_set_line_options,
+            "set_brush_options": self._cmd_set_brush_options,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -936,7 +944,9 @@ class MCPServer:
 
     def _enum_name(self, value):
         nick = getattr(value, "value_nick", None)
-        return nick.upper() if nick else str(value)
+        # value_nick uses hyphens ("rgb-red"); normalize to the enum member name
+        # ("RGB_RED") so output matches what the tools accept as input.
+        return nick.upper().replace("-", "_") if nick else str(value)
 
     def _cmd_text_layer_new(self, params):
         img, err = self._resolve_image(params)
@@ -2017,6 +2027,245 @@ class MCPServer:
         removed = img.delete_sample_point(sample_id)
         Gimp.displays_flush()
         return {"status": "success", "result": {"removed": bool(removed), "sample_point_id": sample_id}}
+
+    # Context and resources ---------------------------------------------------
+
+    def _context_snapshot(self):
+        foreground = Gimp.context_get_foreground().get_rgba()
+        background = Gimp.context_get_background().get_rgba()
+        return {
+            "foreground": [foreground.red, foreground.green, foreground.blue, foreground.alpha],
+            "background": [background.red, background.green, background.blue, background.alpha],
+            "brush": Gimp.context_get_brush().get_name(),
+            "brush_size": Gimp.context_get_brush_size(),
+            "brush_hardness": Gimp.context_get_brush_hardness(),
+            "brush_spacing": Gimp.context_get_brush_spacing(),
+            "pattern": Gimp.context_get_pattern().get_name(),
+            "gradient": Gimp.context_get_gradient().get_name(),
+            "palette": Gimp.context_get_palette().get_name(),
+            "font": Gimp.context_get_font().get_name(),
+            "dynamics": Gimp.context_get_dynamics_name(),
+            "line_width": Gimp.context_get_line_width(),
+            "line_cap": self._enum_name(Gimp.context_get_line_cap_style()),
+            "line_join": self._enum_name(Gimp.context_get_line_join_style()),
+            "line_miter_limit": Gimp.context_get_line_miter_limit(),
+            "sample_threshold": Gimp.context_get_sample_threshold(),
+            "sample_merged": Gimp.context_get_sample_merged(),
+            "sample_criterion": self._enum_name(Gimp.context_get_sample_criterion()),
+            "sample_transparent": Gimp.context_get_sample_transparent(),
+            "interpolation": self._enum_name(Gimp.context_get_interpolation()),
+            "antialias": Gimp.context_get_antialias(),
+            "feather": Gimp.context_get_feather(),
+            "feather_radius": Gimp.context_get_feather_radius()[1],
+        }
+
+    def _cmd_context_get(self, params):
+        return {"status": "success", "result": self._context_snapshot()}
+
+    def _cmd_context_reset(self, params):
+        Gimp.context_set_defaults()
+        return {"status": "success", "result": self._context_snapshot()}
+
+    _RESOURCE_TYPES = ("brush", "pattern", "gradient", "palette", "font")
+
+    def _cmd_set_resource(self, params):
+        resource_type = str(params.get("type", "")).lower()
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        name = str(name)
+        if resource_type == "dynamics":
+            Gimp.context_set_dynamics_name(name)
+            selected = Gimp.context_get_dynamics_name()
+            if selected != name:
+                return {"status": "error", "message": f"Unknown {resource_type} {name!r} (read back {selected!r})"}
+            result = {"type": resource_type, "name": selected}
+        elif resource_type in self._RESOURCE_TYPES:
+            resource_class = getattr(Gimp, resource_type.capitalize())
+            resource = resource_class.get_by_name(name)
+            if not resource:
+                return {
+                    "status": "error",
+                    "message": f"Unknown {resource_type} {name!r} (see list_resources)",
+                }
+            getattr(Gimp, f"context_set_{resource_type}")(resource)
+            result = {"type": resource_type, "name": resource.get_name()}
+        else:
+            return {
+                "status": "error",
+                "message": f"Unknown resource type {resource_type!r} (use {', '.join(self._RESOURCE_TYPES + ('dynamics',))})",
+            }
+        result["context"] = self._context_snapshot()
+        return {"status": "success", "result": result}
+
+    def _cmd_list_resources(self, params):
+        resource_type = str(params.get("type", "")).lower()
+        pattern = params.get("filter") or params.get("pattern")
+        filter_value = str(pattern) if pattern else ""
+        if resource_type == "font" or resource_type == "fonts":
+            names = [font.get_name() for font in (Gimp.fonts_get_list(filter_value) or [])]
+        elif resource_type in ("brush", "brushes"):
+            names = [b.get_name() for b in (Gimp.brushes_get_list(filter_value) or [])]
+        elif resource_type in ("pattern", "patterns"):
+            names = [p.get_name() for p in (Gimp.patterns_get_list(filter_value) or [])]
+        elif resource_type in ("gradient", "gradients"):
+            names = [g.get_name() for g in (Gimp.gradients_get_list(filter_value) or [])]
+        elif resource_type in ("palette", "palettes"):
+            names = [p.get_name() for p in (Gimp.palettes_get_list(filter_value) or [])]
+        else:
+            return {
+                "status": "error",
+                "message": "type must be brush, pattern, gradient, palette, or font (dynamics cannot be listed in GIMP 3.2)",
+            }
+        names = sorted(names)
+        return {"status": "success", "result": {"type": resource_type, "names": names[:500], "count": len(names)}}
+
+    def _cmd_set_sample_options(self, params):
+        changed = {}
+        try:
+            if params.get("threshold") is not None:
+                threshold = float(params["threshold"])
+                if not 0.0 <= threshold <= 1.0:
+                    return {"status": "error", "message": "threshold must be between 0.0 and 1.0"}
+                Gimp.context_set_sample_threshold(threshold)
+                changed["threshold"] = threshold
+            if params.get("merged") is not None:
+                Gimp.context_set_sample_merged(bool(params["merged"]))
+                changed["merged"] = bool(params["merged"])
+            if params.get("criterion") is not None:
+                criterion_name = str(params["criterion"]).upper()
+                try:
+                    criterion = getattr(Gimp.SelectCriterion, criterion_name)
+                except AttributeError:
+                    criteria = ", ".join(n for n in dir(Gimp.SelectCriterion) if n.isupper())
+                    return {"status": "error", "message": f"Unknown criterion {criterion_name!r} (use {criteria})"}
+                Gimp.context_set_sample_criterion(criterion)
+                changed["criterion"] = criterion_name
+            if params.get("transparent") is not None:
+                Gimp.context_set_sample_transparent(bool(params["transparent"]))
+                changed["transparent"] = bool(params["transparent"])
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide threshold, merged, criterion, or transparent"}
+        snapshot = self._context_snapshot()
+        return {"status": "success", "result": {
+            "changed": changed,
+            "threshold": snapshot["sample_threshold"],
+            "merged": snapshot["sample_merged"],
+            "criterion": snapshot["sample_criterion"],
+            "transparent": snapshot["sample_transparent"],
+        }}
+
+    def _cmd_set_interpolation(self, params):
+        name = str(params.get("interpolation") or params.get("name") or "").upper()
+        try:
+            interpolation = getattr(Gimp.InterpolationType, name)
+        except AttributeError:
+            modes = ", ".join(n for n in dir(Gimp.InterpolationType) if n.isupper())
+            return {"status": "error", "message": f"Unknown interpolation {name!r} (use {modes})"}
+        Gimp.context_set_interpolation(interpolation)
+        return {
+            "status": "success",
+            "result": {"interpolation": self._enum_name(Gimp.context_get_interpolation())},
+        }
+
+    def _cmd_set_line_options(self, params):
+        changed = {}
+        try:
+            if params.get("width") is not None:
+                width = float(params["width"])
+                if width <= 0:
+                    return {"status": "error", "message": "width must be positive"}
+                Gimp.context_set_line_width(width)
+                changed["width"] = width
+            if params.get("cap_style") is not None:
+                cap_name = str(params["cap_style"]).upper()
+                try:
+                    cap = getattr(Gimp.CapStyle, cap_name)
+                except AttributeError:
+                    caps = ", ".join(n for n in dir(Gimp.CapStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown cap style {cap_name!r} (use {caps})"}
+                Gimp.context_set_line_cap_style(cap)
+                changed["cap_style"] = cap_name
+            if params.get("join_style") is not None:
+                join_name = str(params["join_style"]).upper()
+                try:
+                    join = getattr(Gimp.JoinStyle, join_name)
+                except AttributeError:
+                    joins = ", ".join(n for n in dir(Gimp.JoinStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown join style {join_name!r} (use {joins})"}
+                Gimp.context_set_line_join_style(join)
+                changed["join_style"] = join_name
+            if params.get("miter_limit") is not None:
+                miter = float(params["miter_limit"])
+                if miter < 1.0:
+                    return {"status": "error", "message": "miter_limit must be at least 1.0"}
+                Gimp.context_set_line_miter_limit(miter)
+                changed["miter_limit"] = miter
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide width, cap_style, join_style, or miter_limit"}
+        snapshot = self._context_snapshot()
+        return {"status": "success", "result": {
+            "changed": changed,
+            "line_width": snapshot["line_width"],
+            "line_cap": snapshot["line_cap"],
+            "line_join": snapshot["line_join"],
+            "line_miter_limit": snapshot["line_miter_limit"],
+        }}
+
+    def _cmd_set_brush_options(self, params):
+        changed = {}
+        try:
+            if params.get("size") is not None:
+                size = float(params["size"])
+                if size <= 0:
+                    return {"status": "error", "message": "size must be positive"}
+                Gimp.context_set_brush_size(size)
+                changed["size"] = size
+            if params.get("hardness") is not None:
+                # GIMP 3 reports brush hardness as a 0-1 fraction, not a percentage.
+                hardness = float(params["hardness"])
+                if not 0.0 <= hardness <= 1.0:
+                    return {"status": "error", "message": "hardness must be between 0.0 and 1.0"}
+                Gimp.context_set_brush_hardness(hardness)
+                changed["hardness"] = hardness
+            if params.get("spacing") is not None:
+                spacing = float(params["spacing"])
+                if spacing < 0:
+                    return {"status": "error", "message": "spacing must not be negative"}
+                Gimp.context_set_brush_spacing(spacing)
+                changed["spacing"] = spacing
+            if params.get("angle") is not None:
+                angle = float(params["angle"])
+                Gimp.context_set_brush_angle(angle)
+                changed["angle"] = angle
+            if params.get("aspect_ratio") is not None:
+                aspect_ratio = float(params["aspect_ratio"])
+                if aspect_ratio <= 0:
+                    return {"status": "error", "message": "aspect_ratio must be positive"}
+                Gimp.context_set_brush_aspect_ratio(aspect_ratio)
+                changed["aspect_ratio"] = aspect_ratio
+            if params.get("force") is not None:
+                force = float(params["force"])
+                if not 0.0 <= force <= 1.0:
+                    return {"status": "error", "message": "force must be between 0.0 and 1.0"}
+                Gimp.context_set_brush_force(force)
+                changed["force"] = force
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide size, hardness, spacing, angle, aspect_ratio, or force"}
+        snapshot = self._context_snapshot()
+        return {"status": "success", "result": {
+            "changed": changed,
+            "brush": snapshot["brush"],
+            "size": snapshot["brush_size"],
+            "hardness": snapshot["brush_hardness"],
+            "spacing": snapshot["brush_spacing"],
+        }}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

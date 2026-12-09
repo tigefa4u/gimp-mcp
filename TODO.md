@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **112 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **120 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -29,6 +29,8 @@ path_extend_stroke, path_info, path_to_selection, path_stroke_layer,
 path_from_text_layer, path_export, path_import,
 guide_add, guide_list, guide_delete, guide_find, grid_get, grid_set,
 sample_add, sample_list, sample_get, sample_delete,
+context_get, context_reset, set_resource, list_resources,
+set_sample_options, set_interpolation, set_line_options, set_brush_options,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -161,14 +163,18 @@ first-class tools.
 ### 8. Context, tools, and resources
 
 - [x] Foreground/background color get/set, swap, and default colors (`gimp_get_colors`, `gimp_set_colors`, `gimp_swap_colors`, `gimp_reset_colors`)
-- [ ] Palette resource get/set
-- [ ] Brush, pattern, gradient, palette, font, dynamics, mypaint brush, ink
-- [ ] Sample threshold/criterion/merged/transparent
-- [ ] Interpolation and transform direction
-- [ ] Paint method, line width/style/cap/join/miter/dash, stroke method
-- [ ] Emulate brush dynamics, paint fade length/repeat
-- [ ] Default context values and context reset
-- [ ] Resource listing/refresh/popups/delete/rename
+- [x] Context snapshot: colors, resources, line, sampling, interpolation (`gimp_get_context`)
+- [x] Brush, pattern, gradient, palette, font selection, plus dynamics by name (`gimp_set_resource`)
+- [x] Resource listing with filters (`gimp_list_resources`; brush/pattern/gradient/palette/font)
+- [x] Sample threshold, criterion, merged, and transparent (`gimp_set_sample_options`)
+- [x] Interpolation (`gimp_set_interpolation`)
+- [x] Brush size/hardness/spacing/angle/aspect/force (`gimp_set_brush_options`)
+- [x] Line width, cap, join, miter limit (`gimp_set_line_options`); stroke width follows the brush size
+- [x] Default context values and reset (`gimp_reset_context`)
+- [ ] Palette entries (list/add/set swatches); the palette *resource* can be selected but not edited
+- [ ] Paint method, line style and dash pattern, stroke method (no line-style getter in GIMP 3.2)
+- [ ] Transform direction and emulate-brush-dynamics/paint-fade options
+- [ ] Resource refresh/popups/delete/rename (listing only)
 - [ ] Buffer management (named copy/paste, list, rename, delete)
 - [ ] Save/restore plugin context around tools
 
@@ -238,7 +244,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 177 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 205 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -270,12 +276,16 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.Path.stroke_new_from_points()` returns 0 (failure) for valid input in 3.2, so `gimp_add_path_stroke` builds strokes from a moveto plus lineto/cubicto segments.
 - A path converts to a selection only through its *closed* strokes; an open polyline yields an empty selection.
 - Guides take integer positions: `add_hguide(15.5)` reads back as 15. Guide ids are walked with `find_next_guide`, which enumerates newest-first and terminates at 0.
+- Brush hardness and spacing are reported by GIMP as 0-1 fractions ("2. Hardness 050" → 0.5), not percentages.
+- Stroke width for `gimp_stroke_selection` and `gimp_stroke_path` follows the **brush size**; `gimp_set_line_options(width)` sets the context value without changing those strokes.
+- `Gimp.brushes_get_list()` requires a filter argument (pass `""` for all), while the pattern/gradient/palette/font list functions accept no argument.
+- `gimp_fill` sets the context foreground colour as a side effect, so a later stroke paints in that colour unless it is reset.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: file load options, context/resource handling, stroke transforms.
+2. **P1**: file load options, stroke transforms, palette entries.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

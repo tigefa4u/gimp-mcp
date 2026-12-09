@@ -522,6 +522,8 @@ def test_paths(bridge, workdir):
 
         # Paint the single-stroke path onto the layer and prove it drew.
         bridge.ok("set_colors", foreground="#000000")
+        bridge.ok("set_resource", type="brush", name="2. Hardness 050")
+        bridge.ok("set_brush_options", size=2, hardness=1.0)
         painted = bridge.ok("path_stroke_layer", image_id=image_id, path_id=path["id"], layer_id=layer_id)
         check("path stroked onto the layer", painted["stroked"] is True, str(painted))
         line_pixel = bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
@@ -637,6 +639,88 @@ def test_guides_grid_samples(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_context(bridge):
+    section("context and resources")
+    initial = bridge.ok("context_get")
+    check("context snapshot has the core fields",
+          {"foreground", "background", "brush", "line_width", "interpolation", "sample_threshold"} <= set(initial),
+          str(sorted(initial))[:80])
+    check("default interpolation is CUBIC", initial["interpolation"] == "CUBIC", initial["interpolation"])
+    check("default sample threshold", abs(initial["sample_threshold"] - 1 / 17) < 0.01, str(initial["sample_threshold"]))
+
+    brushes = bridge.ok("list_resources", type="brush")
+    check("brush resources listed", brushes["count"] > 0, str(brushes["count"]))
+    gradients = bridge.ok("list_resources", type="gradient")
+    check("gradient resources listed", gradients["count"] > 0, str(gradients["count"]))
+    filtered = bridge.ok("list_resources", type="gradient", filter="FG")
+    check("resource filter narrows the list", 0 < filtered["count"] < gradients["count"], str(filtered["count"]))
+    check("unknown resource type refused", "type must be" in bridge.err("list_resources", type="dynamics"))
+
+    subject = brushes["names"][0]
+    selected = bridge.ok("set_resource", type="brush", name=subject)
+    check("brush selected", selected["name"] == subject and selected["context"]["brush"] == subject, str(selected["name"]))
+    check("unknown brush refused", "Unknown brush" in bridge.err("set_resource", type="brush", name="No Such Brush"))
+    dynamics = initial["dynamics"]
+    check("dynamics selected idempotently",
+          bridge.ok("set_resource", type="dynamics", name=dynamics)["name"] == dynamics, dynamics)
+
+    sample = bridge.ok("set_sample_options", threshold=0.2, merged=True, criterion="RGB_RED", transparent=False)
+    check("sample options applied",
+          sample["merged"] is True and sample["criterion"] == "RGB_RED" and sample["transparent"] is False
+          and abs(sample["threshold"] - 0.2) < 0.001, str(sample))
+    check("sample threshold validated", "between 0.0 and 1.0" in bridge.err("set_sample_options", threshold=2))
+    check("sample criterion validated", "Unknown criterion" in bridge.err("set_sample_options", criterion="MAGIC"))
+    check("sample options need a value", "Provide threshold" in bridge.err("set_sample_options"))
+
+    check("interpolation set", bridge.ok("set_interpolation", interpolation="NOHALO")["interpolation"] == "NOHALO")
+    check("bad interpolation refused", "Unknown interpolation" in bridge.err("set_interpolation", interpolation="LANCZOS"))
+
+    line = bridge.ok("set_line_options", width=10, cap_style="ROUND", join_style="BEVEL", miter_limit=2)
+    check("line options applied",
+          line["line_width"] == 10.0 and line["line_cap"] == "ROUND" and line["line_join"] == "BEVEL"
+          and line["line_miter_limit"] == 2.0, str(line))
+    check("line width validated", "must be positive" in bridge.err("set_line_options", width=0))
+    check("cap style validated", "Unknown cap style" in bridge.err("set_line_options", cap_style="POINTY"))
+
+    # Stroke width follows the brush size, not context line width.
+    own = bridge.ok("image_new", width=80, height=60, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        bridge.ok("set_colors", foreground="#000000")
+        bridge.ok("set_resource", type="brush", name="2. Hardness 050")
+        thin_brush = bridge.ok("set_brush_options", size=2, hardness=1.0)
+        check("brush size applied", thin_brush["size"] == 2.0 and thin_brush["hardness"] == 1.0, str(thin_brush))
+        check("brush size validated", "must be positive" in bridge.err("set_brush_options", size=0))
+        check("brush hardness validated", "between 0.0 and 1.0" in bridge.err("set_brush_options", hardness=2))
+        check("brush options need a value", "Provide size" in bridge.err("set_brush_options"))
+
+        bridge.ok("select_rectangle", image_id=image_id, x=20, y=20, width=40, height=20)
+        bridge.ok("stroke_selection", image_id=image_id, layer_id=layer_id)
+        thin = bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
+                         args={"drawable": layer_id, "x-coord": 18, "y-coord": 30})
+        bridge.ok("select_none", image_id=image_id)
+        bridge.ok("fill", layer_id=layer_id, color="#FFFFFF")
+        # gimp_fill sets the context foreground, so restore black before stroking again.
+        bridge.ok("set_colors", foreground="#000000")
+        bridge.ok("set_brush_options", size=10)
+        bridge.ok("select_rectangle", image_id=image_id, x=20, y=20, width=40, height=20)
+        bridge.ok("stroke_selection", image_id=image_id, layer_id=layer_id)
+        thick = bridge.ok("pdb_call", procedure="gimp-drawable-get-pixel",
+                          args={"drawable": layer_id, "x-coord": 18, "y-coord": 30})
+        bridge.ok("select_none", image_id=image_id)
+        check("thin brush misses 2px out", thin[0] > 0.9, str([round(v, 3) for v in thin]))
+        check("thick brush reaches 2px out", thick[0] < 0.2, str([round(v, 3) for v in thick]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+    reset = bridge.ok("context_reset")
+    check("context reset restores the interpolation", reset["interpolation"] == "CUBIC", reset["interpolation"])
+    check("context reset restores the threshold",
+          abs(reset["sample_threshold"] - initial["sample_threshold"]) < 1e-6, str(reset["sample_threshold"]))
+    check("context reset restores the line width",
+          abs(reset["line_width"] - initial["line_width"]) < 1e-6, str(reset["line_width"]))
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -745,6 +829,7 @@ def main():
         test_channels(bridge)
         test_paths(bridge, workdir)
         test_guides_grid_samples(bridge)
+        test_context(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

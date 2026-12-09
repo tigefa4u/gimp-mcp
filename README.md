@@ -172,6 +172,15 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_colorize` | Colorize with hue/saturation/lightness |
 | `gimp_posterize` | Reduce to N tonal levels |
 | `gimp_threshold` | Threshold between low/high thresholds |
+| `gimp_list_channels` | List channels with size, opacity, visibility, mask overlay, color |
+| `gimp_create_channel` | Add an empty channel (image-sized by default) |
+| `gimp_duplicate_channel` | Copy a channel above the source |
+| `gimp_remove_channel` | Delete a channel |
+| `gimp_set_channel_properties` | Update a channel's name, opacity, visibility, mask overlay, color |
+| `gimp_save_selection_to_channel` | Save the current selection as a channel |
+| `gimp_channel_to_selection` | Turn a channel into the image selection |
+| `gimp_new_channel_from_component` | Build a channel from RED/GREEN/BLUE/ALPHA/GRAY/INDEXED |
+| `gimp_combine_masks` | Combine two channels (REPLACE/ADD/SUBTRACT/INTERSECT + offset) |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

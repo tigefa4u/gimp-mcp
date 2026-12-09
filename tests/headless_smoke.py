@@ -427,6 +427,74 @@ def test_color(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_channels(bridge):
+    section("channels")
+    own = bridge.ok("image_new", width=60, height=40, fill_type="WHITE")
+    image_id = own["image_id"]
+    other = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    other_id = other["image_id"]
+    try:
+        check("fresh image has no channels", len(bridge.ok("list_channels", image_id=image_id)) == 0)
+        check("saving an empty selection is refused",
+              "empty" in bridge.err("save_selection_to_channel", image_id=image_id))
+
+        bridge.ok("select_rectangle", image_id=image_id, x=5, y=5, width=20, height=10)
+        saved = bridge.ok("save_selection_to_channel", image_id=image_id, name="from-selection")
+        check("selection saved as a channel",
+              saved["name"] == "from-selection" and (saved["width"], saved["height"]) == (60, 40), str(saved["id"]))
+        check("channel listed", len(bridge.ok("list_channels", image_id=image_id)) == 1)
+        check("image_get reports channels", len(bridge.ok("image_get", image_id=image_id)["channels"]) == 1)
+
+        bridge.ok("select_none", image_id=image_id)
+        restored = bridge.ok("channel_to_selection", image_id=image_id, channel_id=saved["id"])
+        check("channel back to selection", restored["bounds"] == [5, 5, 25, 15], str(restored["bounds"]))
+        bridge.ok("select_none", image_id=image_id)
+
+        created = bridge.ok("create_channel", image_id=image_id, name="mask", color="#FF0000")
+        check("create_channel defaults to the image size",
+              (created["width"], created["height"]) == (60, 40), str(created))
+        check("channel colour applied", created["color"][0] > 0.99, str(created["color"]))
+        check("show_masked defaults on", created["show_masked"] is True)
+        check("new channel is inserted", len(bridge.ok("list_channels", image_id=image_id)) == 2)
+
+        updated = bridge.ok("set_channel_properties", image_id=image_id, channel_id=created["id"],
+                            name="renamed", opacity=50, visible=False, show_masked=False, color="#00FF00")
+        check("channel properties update",
+              updated["name"] == "renamed" and updated["opacity"] == 50.0
+              and updated["visible"] is False and updated["show_masked"] is False, str(updated))
+        check("channel colour change", updated["color"][1] > 0.99, str(updated["color"]))
+        check("channel opacity range enforced", "between 0 and 100" in bridge.err(
+            "set_channel_properties", image_id=image_id, channel_id=created["id"], opacity=150))
+
+        copy = bridge.ok("duplicate_channel", image_id=image_id, channel_id=created["id"])
+        check("duplicate_channel", copy["id"] != created["id"] and copy["name"] == "renamed copy", str(copy["name"]))
+        check("three channels", len(bridge.ok("list_channels", image_id=image_id)) == 3)
+
+        combined = bridge.ok("combine_masks", image_id=image_id, channel1_id=created["id"],
+                             channel2_id=saved["id"], operation="ADD")
+        check("combine_masks", combined["combined"] is True and combined["operation"] == "ADD", str(combined))
+
+        component = bridge.ok("new_channel_from_component", image_id=image_id, component="RED", name="red")
+        check("channel from component", component["component"] == "RED" and component["name"] == "red", str(component))
+
+        removed = bridge.ok("remove_channel", image_id=image_id, channel_id=copy["id"])
+        check("remove_channel", removed["removed"] is True)
+        check("channel count after removal", len(bridge.ok("list_channels", image_id=image_id)) == 3,
+              str(len(bridge.ok("list_channels", image_id=image_id))))
+
+        check("unknown channel refused", "not found" in bridge.err(
+            "channel_to_selection", image_id=image_id, channel_id=999999))
+        check("unknown component refused", "Unknown component" in bridge.err(
+            "new_channel_from_component", image_id=image_id, component="MAGENTA"))
+        bridge.ok("create_channel", image_id=other_id, name="foreign")
+        foreign = bridge.ok("list_channels", image_id=other_id)[0]["id"]
+        check("channel from another image refused", "does not belong" in bridge.err(
+            "remove_channel", image_id=image_id, channel_id=foreign))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+        bridge.ok("close_image", image_id=other_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -532,6 +600,7 @@ def main():
         test_image_transforms(bridge)
         test_text(bridge, workdir)
         test_color(bridge)
+        test_channels(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **81 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **90 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -21,6 +21,9 @@ text_layer_new, text_set, text_set_font, text_set_color,
 text_set_justification, text_info, list_fonts,
 get_colors, set_colors, swap_colors, reset_colors,
 invert, desaturate, brightness_contrast, colorize, posterize, threshold,
+list_channels, create_channel, duplicate_channel, remove_channel,
+set_channel_properties, save_selection_to_channel, channel_to_selection,
+new_channel_from_component, combine_masks,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -70,7 +73,7 @@ first-class tools.
 - [ ] Shear layer and matrix/2D/perspective transforms (`gimp-item-transform-*`)
 - [x] Layer masks: create, add, remove, apply or discard
 - [x] Edit/show layer masks (`gimp_set_mask_editing`, `gimp_set_mask_visibility`)
-- [ ] Mask from channel
+- [x] Mask from channel: compose `gimp_channel_to_selection` + `gimp_add_layer_mask(mask_type="SELECTION")` — GIMP 3.2 has no direct channel→mask call (`gimp-layer-create-mask` takes only the mask type)
 - [ ] Layer groups: create, merge, expand/collapse
 - [x] Duplicate layer
 - [ ] New layer from drawable/visible/mask
@@ -108,21 +111,22 @@ first-class tools.
 - [x] Select all, select by color, and contiguous/fuzzy select
 - [x] Grow, shrink, border, and feather selection
 - [ ] Sharpen and flood selection (`gimp-selection-sharpen`, `gimp-selection-flood`)
-- [ ] Save/load selection to channel
-- [ ] Selection to channel/path; channel/path to selection
+- [x] Save/load selection to channel (`gimp_save_selection_to_channel`, `gimp_channel_to_selection`)
+- [x] Selection from a channel; channel from a selection
+- [ ] Selection to path; path to selection
 - [ ] Translate selection; selection value/mask bounds
-- [ ] Select item alpha (`gimp-image-select-item`)
+- [x] Select item alpha / channel content (`gimp-image-select-item` via `gimp_channel_to_selection`)
 - [ ] Selection editor / interactive selection control
 - [ ] Isolate and restore all context state used by selection (feather, threshold, antialias, sample merged)
 
 ### 5. Channels
 
-- [ ] Create/copy/duplicate/delete channel
-- [ ] New channel from component
-- [ ] Combine masks
-- [ ] Channel opacity/color/show-masked
-- [ ] Channel to selection; selection to channel
-- [ ] Channel thumbnail and attributes
+- [x] List, create, duplicate, and delete channels
+- [x] New channel from component (`gimp_new_channel_from_component`)
+- [x] Combine masks (`gimp_combine_masks`)
+- [x] Channel opacity/color/show-masked and name (`gimp_set_channel_properties`)
+- [x] Channel to selection; selection to channel
+- [ ] Channel thumbnail and attributes (tattoo, channel type)
 
 ### 6. Paths
 
@@ -225,7 +229,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 108 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 130 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -258,7 +262,7 @@ These are not GIMP features, but they block reliable coverage.
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: paths, channels, file load options, context/resource handling, guides/grids.
+2. **P1**: paths, file load options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

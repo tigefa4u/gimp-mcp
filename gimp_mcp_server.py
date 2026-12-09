@@ -207,6 +207,15 @@ class MCPServer:
             "colorize": self._cmd_colorize,
             "posterize": self._cmd_posterize,
             "threshold": self._cmd_threshold,
+            "list_channels": self._cmd_list_channels,
+            "create_channel": self._cmd_create_channel,
+            "duplicate_channel": self._cmd_duplicate_channel,
+            "remove_channel": self._cmd_remove_channel,
+            "set_channel_properties": self._cmd_set_channel_properties,
+            "save_selection_to_channel": self._cmd_save_selection_to_channel,
+            "channel_to_selection": self._cmd_channel_to_selection,
+            "new_channel_from_component": self._cmd_new_channel_from_component,
+            "combine_masks": self._cmd_combine_masks,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -306,6 +315,7 @@ class MCPServer:
         f = img.get_file()
         file_path = f.get_path() if f else None
         layers = [self._layer_info(l) for l in img.get_layers()]
+        channels = [self._channel_info(channel) for channel in img.get_channels()]
 
         return {
             "status": "success",
@@ -318,6 +328,7 @@ class MCPServer:
                 "base_type": int(img.get_base_type()),
                 "precision": int(img.get_precision()),
                 "layers": layers,
+                "channels": channels,
             }
         }
 
@@ -1175,6 +1186,217 @@ class MCPServer:
             params, "threshold",
             lambda drawable: drawable.threshold(channel, low, high),
         )
+
+    # Channels ----------------------------------------------------------------
+
+    def _channel_info(self, channel):
+        color = channel.get_color()
+        rgba = color.get_rgba() if color is not None else None
+        return {
+            "id": channel.get_id(),
+            "name": channel.get_name(),
+            "width": channel.get_width(),
+            "height": channel.get_height(),
+            "opacity": channel.get_opacity(),
+            "visible": channel.get_visible(),
+            "show_masked": channel.get_show_masked(),
+            "color": [rgba.red, rgba.green, rgba.blue, rgba.alpha] if rgba else None,
+        }
+
+    def _channel_of_image(self, img, channel_id):
+        if channel_id is None:
+            return None, {"status": "error", "message": "Missing 'channel_id'"}
+        try:
+            channel = Gimp.Item.get_by_id(int(channel_id))
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": f"Invalid channel_id: {channel_id!r}"}
+        if not channel or not hasattr(channel, "get_show_masked"):
+            return None, {"status": "error", "message": f"Channel {channel_id} not found"}
+        image = channel.get_image()
+        if not image or image.get_id() != img.get_id():
+            return None, {"status": "error", "message": f"Channel {channel_id} does not belong to image {img.get_id()}"}
+        return channel, None
+
+    def _cmd_list_channels(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        channels = [self._channel_info(channel) for channel in img.get_channels()]
+        return {"status": "success", "result": channels, "count": len(channels)}
+
+    def _cmd_create_channel(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        name = str(params.get("name", "Channel"))
+        try:
+            width = int(params.get("width", img.get_width()))
+            height = int(params.get("height", img.get_height()))
+            opacity = float(params.get("opacity", 100.0))
+            color = self._parse_color(params["color"]) if params.get("color") is not None else Gegl.Color.new("black")
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+
+        channel = Gimp.Channel.new(img, name, width, height, opacity, color)
+        if not channel:
+            return {"status": "error", "message": "Could not create the channel"}
+        # New channels are detached until inserted, like layers.
+        if not any(candidate.get_id() == channel.get_id() for candidate in img.get_channels()):
+            img.insert_channel(channel, None, 0)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._channel_info(channel)}
+
+    def _cmd_duplicate_channel(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        channel, err = self._channel_of_image(img, params.get("channel_id"))
+        if err:
+            return err
+        copy = channel.copy()
+        if not copy:
+            return {"status": "error", "message": "Could not duplicate the channel"}
+        if params.get("name"):
+            copy.set_name(str(params["name"]))
+        position = 0
+        for index, candidate in enumerate(img.get_channels()):
+            if candidate.get_id() == channel.get_id():
+                position = index
+                break
+        img.insert_channel(copy, None, position)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._channel_info(copy)}
+
+    def _cmd_remove_channel(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        channel, err = self._channel_of_image(img, params.get("channel_id"))
+        if err:
+            return err
+        removed = img.remove_channel(channel)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"removed": bool(removed), "channel_id": channel.get_id()},
+        }
+
+    def _cmd_set_channel_properties(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        channel, err = self._channel_of_image(img, params.get("channel_id"))
+        if err:
+            return err
+        try:
+            if params.get("name") is not None:
+                channel.set_name(str(params["name"]))
+            if params.get("opacity") is not None:
+                opacity = float(params["opacity"])
+                if not 0.0 <= opacity <= 100.0:
+                    return {"status": "error", "message": "opacity must be between 0 and 100"}
+                channel.set_opacity(opacity)
+            if params.get("visible") is not None:
+                channel.set_visible(bool(params["visible"]))
+            if params.get("show_masked") is not None:
+                channel.set_show_masked(bool(params["show_masked"]))
+            if params.get("color") is not None:
+                channel.set_color(self._parse_color(params["color"]))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._channel_info(channel)}
+
+    def _cmd_save_selection_to_channel(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if Gimp.Selection.is_empty(img):
+            return {"status": "error", "message": "Selection is empty; nothing to save"}
+        channel = Gimp.Selection.save(img)
+        if not channel:
+            return {"status": "error", "message": "Could not save the selection to a channel"}
+        if params.get("name"):
+            channel.set_name(str(params["name"]))
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._channel_info(channel)}
+
+    def _cmd_channel_to_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        channel, err = self._channel_of_image(img, params.get("channel_id"))
+        if err:
+            return err
+        try:
+            op = self._parse_op(params.get("operation", "REPLACE"))
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Unknown selection operation: {e}"}
+        ok = img.select_item(op, channel)
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "selected": bool(ok),
+                "channel_id": channel.get_id(),
+                "non_empty": non_empty,
+                "bounds": [x1, y1, x2, y2] if non_empty else None,
+            },
+        }
+
+    def _cmd_new_channel_from_component(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        component_name = str(params.get("component", "RED")).upper()
+        try:
+            component = getattr(Gimp.ChannelType, component_name)
+        except AttributeError:
+            components = ", ".join(n for n in dir(Gimp.ChannelType) if n.isupper())
+            return {"status": "error", "message": f"Unknown component {component_name!r} (use {components})"}
+        channel = Gimp.Channel.new_from_component(img, component, str(params.get("name", "Component")))
+        if not channel:
+            return {"status": "error", "message": f"Could not build a channel from {component_name}"}
+        if not any(candidate.get_id() == channel.get_id() for candidate in img.get_channels()):
+            img.insert_channel(channel, None, 0)
+        Gimp.displays_flush()
+        result = self._channel_info(channel)
+        result["component"] = component_name
+        return {"status": "success", "result": result}
+
+    def _cmd_combine_masks(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        channel1, err = self._channel_of_image(img, params.get("channel1_id"))
+        if err:
+            return err
+        channel2, err = self._channel_of_image(img, params.get("channel2_id"))
+        if err:
+            return err
+        try:
+            op = self._parse_op(params.get("operation", "ADD"))
+            offset_x = int(params.get("offset_x", 0))
+            offset_y = int(params.get("offset_y", 0))
+        except (TypeError, ValueError, AttributeError) as e:
+            return {"status": "error", "message": f"Invalid combine arguments: {e}"}
+        try:
+            ok = channel1.combine_masks(channel2, op, offset_x, offset_y)
+        except Exception as e:
+            return {"status": "error", "message": f"Combine failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "combined": bool(ok),
+                "channel1_id": channel1.get_id(),
+                "channel2_id": channel2.get_id(),
+                "operation": self._enum_name(op),
+            },
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

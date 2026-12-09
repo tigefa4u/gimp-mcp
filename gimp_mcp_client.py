@@ -1134,6 +1134,97 @@ def gimp_threshold(layer_id: int, low: float = 0.5, high: float = 1.0, channel: 
     })
 
 
+@mcp.tool()
+def gimp_list_channels(image_id: int) -> str:
+    """List an image's channels with name, size, opacity, visibility, and color."""
+    return execute_cmd("list_channels", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_create_channel(image_id: int, name: str = "Channel", width: Optional[int] = None,
+                        height: Optional[int] = None, opacity: float = 100.0, color: Any = None) -> str:
+    """Add an empty channel (defaults to the image size and a black color)."""
+    params = {"image_id": image_id, "name": name, "opacity": opacity}
+    if width is not None:
+        params["width"] = width
+    if height is not None:
+        params["height"] = height
+    if color is not None:
+        params["color"] = color
+    return execute_cmd("create_channel", params)
+
+
+@mcp.tool()
+def gimp_duplicate_channel(image_id: int, channel_id: int, name: Optional[str] = None) -> str:
+    """Copy a channel, inserting the copy above the source."""
+    params = {"image_id": image_id, "channel_id": channel_id}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("duplicate_channel", params)
+
+
+@mcp.tool()
+def gimp_remove_channel(image_id: int, channel_id: int) -> str:
+    """Delete a channel from an image."""
+    return execute_cmd("remove_channel", {"image_id": image_id, "channel_id": channel_id})
+
+
+@mcp.tool()
+def gimp_set_channel_properties(image_id: int, channel_id: int, name: Optional[str] = None,
+                                opacity: Optional[float] = None, visible: Optional[bool] = None,
+                                show_masked: Optional[bool] = None, color: Any = None) -> str:
+    """Update a channel's name, opacity (0-100), visibility, mask overlay, or color."""
+    params = {"image_id": image_id, "channel_id": channel_id}
+    for key, value in (("name", name), ("opacity", opacity), ("visible", visible),
+                       ("show_masked", show_masked), ("color", color)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("set_channel_properties", params)
+
+
+@mcp.tool()
+def gimp_save_selection_to_channel(image_id: int, name: Optional[str] = None) -> str:
+    """Save the current selection into a new channel."""
+    params = {"image_id": image_id}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("save_selection_to_channel", params)
+
+
+@mcp.tool()
+def gimp_channel_to_selection(image_id: int, channel_id: int, operation: str = "REPLACE") -> str:
+    """Turn a channel into the image selection (REPLACE/ADD/SUBTRACT/INTERSECT)."""
+    return execute_cmd("channel_to_selection", {
+        "image_id": image_id,
+        "channel_id": channel_id,
+        "operation": operation,
+    })
+
+
+@mcp.tool()
+def gimp_new_channel_from_component(image_id: int, component: str = "RED", name: str = "Component") -> str:
+    """Build a channel from an image component: RED, GREEN, BLUE, ALPHA, GRAY, or INDEXED."""
+    return execute_cmd("new_channel_from_component", {
+        "image_id": image_id,
+        "component": component,
+        "name": name,
+    })
+
+
+@mcp.tool()
+def gimp_combine_masks(image_id: int, channel1_id: int, channel2_id: int, operation: str = "ADD",
+                       offset_x: int = 0, offset_y: int = 0) -> str:
+    """Combine channel2 into channel1 with REPLACE/ADD/SUBTRACT/INTERSECT at an offset."""
+    return execute_cmd("combine_masks", {
+        "image_id": image_id,
+        "channel1_id": channel1_id,
+        "channel2_id": channel2_id,
+        "operation": operation,
+        "offset_x": offset_x,
+        "offset_y": offset_y,
+    })
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

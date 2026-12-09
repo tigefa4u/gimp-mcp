@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **64 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **71 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -17,6 +17,8 @@ layer_resize, layer_resize_to_image, layer_flip, layer_rotate, layer_offset,
 layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
 layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
 layer_add_alpha, layer_remove_alpha,
+text_layer_new, text_set, text_set_font, text_set_color,
+text_set_justification, text_info, list_fonts,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
 select_contiguous, selection_modify, select_none,
@@ -132,14 +134,15 @@ first-class tools.
 
 ### 7. Text
 
-- [ ] Create/edit text layer
-- [ ] Set/get font, font size and unit
-- [ ] Color, justification, indent, line spacing, kerning, language, hint style
+- [x] Create/edit text layer (`gimp_create_text_layer`, `gimp_set_text`)
+- [x] Set/get font, font size and unit (`gimp_set_text_font`, `gimp_get_text_info`)
+- [x] Text color and justification (`gimp_set_text_color`, `gimp_set_text_justification`)
+- [x] Font listing (`gimp_list_fonts`)
+- [ ] Indent, line spacing, letter spacing, language, hint style
 - [ ] Antialias and box mode
 - [ ] Outline: color, width, style, cap, join, miter, dash, antialias
-- [ ] Resize/render text layer
+- [ ] Resize/render text layer (rasterize to pixels)
 - [ ] Path from text; text along path
-- [ ] Font listing and font resource management
 
 ### 8. Context, tools, and resources
 
@@ -218,7 +221,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 65 checks)
+- [x] Automated tests: headless integration, selections, crop, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 82 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -234,6 +237,8 @@ These are not GIMP features, but they block reliable coverage.
 - Scissors Select has no scriptable PDB entry.
 - `gimp_execute_pdb` cannot construct array arguments: GIMP 3.2 has no GI constructor for `GimpDoubleArray`/`GimpInt32Array`/`GimpCoreObjectArray`, so a JSON list is rejected with guidance to use `gimp_call_method` (whose GI equivalents accept plain Python lists).
 - Colors exchanged through the API are linear RGB floats (Gegl semantics), not sRGB bytes: `#808080` reads back as ~0.216, and writes use `color:#rrggbb` references in `gimp_call_method`.
+- Text layers: GIMP ignores a text color set before the layer is attached, so `gimp_create_text_layer` inserts first and then styles; with no `color` it uses the context foreground (the interactive tool's behavior).
+- `gimp_set_text_font` takes an exact font identifier from `gimp_list_fonts` (e.g. `Adwaita Mono Bold`); a bare family is not always resolvable, and a name that resolves to nothing is rejected.
 - `gimp_call_method` invokes arbitrary GI methods — same trust level as `gimp_run_python`; it refuses private (`_`-prefixed) attributes only.
 - `gimp_run_python` can call unsafe APIs and crash the plug-in process.
 - GIMP 3 exposes no PDB undo/redo procedure, so undo/redo cannot be a first-class tool.
@@ -249,7 +254,7 @@ These are not GIMP features, but they block reliable coverage.
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: text, paths, channels, color operations, file load options, context/resource handling, guides/grids.
+2. **P1**: paths, channels, color operations, file load options, context/resource handling, guides/grids.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

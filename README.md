@@ -157,6 +157,13 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_reorder_layer` | Move a layer to an absolute stack position |
 | `gimp_add_alpha` | Add an alpha channel to a layer |
 | `gimp_remove_alpha` | Flatten a layer to drop its alpha channel |
+| `gimp_create_text_layer` | Add a text layer (font, size, color, offsets, position) |
+| `gimp_set_text` | Replace a text layer's text; it resizes to fit |
+| `gimp_set_text_font` | Change a text layer's font family and size |
+| `gimp_set_text_color` | Set a text layer's fill color |
+| `gimp_set_text_justification` | Align text: LEFT, CENTER, RIGHT, FILL |
+| `gimp_get_text_info` | Report text, font, size, unit, color, justification, bounds |
+| `gimp_list_fonts` | List font identifiers, optionally filtered |
 | `gimp_select_polygon` | Create a polygon selection from `[x, y]` points, with optional feather |
 | `gimp_select_freehand` | Create a freehand selection with optional path smoothing |
 | `gimp_select_foreground` | Extract a foreground selection from a trimap layer |

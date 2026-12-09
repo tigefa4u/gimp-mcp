@@ -287,6 +287,67 @@ def test_layers(bridge, image_id):
     check("merge visible leaves one layer", len(bridge.ok("layer_list", image_id=image_id)) == 1)
 
 
+def test_text(bridge, workdir):
+    section("text layers")
+    own = bridge.ok("image_new", width=400, height=160, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        fonts = bridge.ok("list_fonts")
+        check("list_fonts returns families", fonts["count"] > 0, str(fonts["count"]))
+        check("list_fonts filter narrows the list",
+              bridge.ok("list_fonts", filter="DejaVu")["count"] < fonts["count"])
+
+        created = bridge.ok("text_layer_new", image_id=image_id, text="Hello", font="Sans-serif",
+                            size=48, color="#000000", x=20, y=30)
+        layer_id = created["layer_id"]
+        check("text layer auto-sizes", created["width"] > 0 and created["height"] > 0,
+              f"{created['width']}x{created['height']}")
+        check("text layer reports its text", created["text"] == "Hello" and created["font"] == "Sans-serif",
+              str(created["text"]))
+        check("text layer offsets applied", (created["offset_x"], created["offset_y"]) == (20, 30), str(created))
+        check("layer list marks text layers",
+              [layer.get("is_text") for layer in bridge.ok("layer_list", image_id=image_id)][0] is True)
+
+        wider = bridge.ok("text_set", layer_id=layer_id, text="Hello World")
+        check("editing text resizes the layer", wider["width"] > created["width"],
+              f"{created['width']} -> {wider['width']}")
+        alternative = next(name for name in fonts["fonts"] if name != "Sans-serif")
+        smaller = bridge.ok("text_set_font", layer_id=layer_id, font=alternative, size=24)
+        check("font and size change", smaller["font"] == alternative and smaller["font_size"] == 24.0,
+              f"{smaller['font']} {smaller['font_size']}")
+        check("smaller size shrinks the layer", smaller["height"] < wider["height"],
+              f"{wider['height']} -> {smaller['height']}")
+        colored = bridge.ok("text_set_color", layer_id=layer_id, color="#FF0000")
+        check("text color applied", abs(colored["color"][0] - 1.0) < 0.01 and colored["color"][1] < 0.01,
+              str([round(v, 3) for v in colored["color"]]))
+        centered = bridge.ok("text_set_justification", layer_id=layer_id, justification="CENTER")
+        check("justification applied", centered["justification"] == "CENTER", str(centered["justification"]))
+        info = bridge.ok("text_info", layer_id=layer_id)
+        check("get_text_info matches the layer", info["layer_id"] == layer_id and info["justification"] == "CENTER")
+
+        out = os.path.join(workdir, "text.png")
+        bridge.ok("export_image", image_id=image_id, path=out)
+        if Image is None:
+            skip("text renders pixels", "Pillow is not installed")
+        else:
+            with Image.open(out) as rendered:
+                counts = rendered.convert("RGB").getcolors(maxcolors=1 << 24) or []
+            reds = sum(count for count, value in counts
+                       if value[0] > 150 and value[1] < 120 and value[2] < 120)
+            check("text renders red pixels", reds > 100, f"{reds} red pixels")
+
+        check("font must exist", "Font not found" in bridge.err(
+            "text_set_font", layer_id=layer_id, font="Definitely Not A Font"))
+        check("unknown unit refused", "Unknown unit" in bridge.err(
+            "text_layer_new", image_id=image_id, text="x", unit="FURLONGS"))
+        check("bad justification refused", "Unknown justification" in bridge.err(
+            "text_set_justification", layer_id=layer_id, justification="SIDEWAYS"))
+        plain = bridge.ok("layer_new", image_id=image_id, name="plain", width=10, height=10)["layer_id"]
+        check("text tools reject plain layers", "not a text layer" in bridge.err("text_set", layer_id=plain, text="x"))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_export(bridge, image_id, workdir):
     section("export formats")
     formats = bridge.ok("list_export_formats")
@@ -390,6 +451,7 @@ def main():
         test_basics(bridge)
         image_id = test_drawables(bridge, workdir)
         test_image_transforms(bridge)
+        test_text(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

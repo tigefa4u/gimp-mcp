@@ -976,6 +976,83 @@ def gimp_call_method(
     return execute_cmd("call_method", params)
 
 
+@mcp.tool()
+def gimp_create_text_layer(
+    image_id: int,
+    text: str,
+    font: str = "Sans-serif",
+    size: float = 48.0,
+    unit: str = "PIXEL",
+    color: Any = None,
+    x: int = 0,
+    y: int = 0,
+    name: Optional[str] = None,
+    position: int = 0,
+) -> str:
+    """Add a text layer to an image. The layer auto-sizes to the rendered text.
+    font: any family from gimp_list_fonts (e.g. "Sans-serif", "DejaVu Sans").
+    unit: PIXEL, INCH, MM, POINT, or PERCENT. color: optional fill color.
+    x/y: layer offsets. position: stack position (0 is the top).
+    """
+    params = {
+        "image_id": image_id,
+        "text": text,
+        "font": font,
+        "size": size,
+        "unit": unit,
+        "x": x,
+        "y": y,
+        "position": position,
+    }
+    if color is not None:
+        params["color"] = color
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("text_layer_new", params)
+
+
+@mcp.tool()
+def gimp_set_text(layer_id: int, text: str) -> str:
+    """Replace the text of a text layer; the layer resizes to fit."""
+    return execute_cmd("text_set", {"layer_id": layer_id, "text": text})
+
+
+@mcp.tool()
+def gimp_set_text_font(layer_id: int, font: str, size: Optional[float] = None, unit: str = "PIXEL") -> str:
+    """Change a text layer's font family and optionally its size."""
+    params = {"layer_id": layer_id, "font": font, "unit": unit}
+    if size is not None:
+        params["size"] = size
+    return execute_cmd("text_set_font", params)
+
+
+@mcp.tool()
+def gimp_set_text_color(layer_id: int, color: Any) -> str:
+    """Set a text layer's fill color (name, '#rrggbb', or [r, g, b(, a)] in 0.0-1.0)."""
+    return execute_cmd("text_set_color", {"layer_id": layer_id, "color": color})
+
+
+@mcp.tool()
+def gimp_set_text_justification(layer_id: int, justification: str = "LEFT") -> str:
+    """Set text alignment: LEFT, CENTER, RIGHT, or FILL."""
+    return execute_cmd("text_set_justification", {"layer_id": layer_id, "justification": justification})
+
+
+@mcp.tool()
+def gimp_get_text_info(layer_id: int) -> str:
+    """Report a text layer's text, font, size, unit, color, justification, and bounds."""
+    return execute_cmd("text_info", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_list_fonts(filter: Optional[str] = None) -> str:
+    """List available font families, optionally filtered by a substring or pattern."""
+    params = {}
+    if filter:
+        params["filter"] = filter
+    return execute_cmd("list_fonts", params)
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

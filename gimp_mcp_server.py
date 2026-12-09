@@ -111,7 +111,16 @@ class MCPServer:
                     continue
 
                 resp = self._dispatch_to_main_thread(req)
-                resp_bytes = (json.dumps(resp) + "\n").encode('utf-8')
+                try:
+                    resp_bytes = (json.dumps(resp) + "\n").encode('utf-8')
+                except (TypeError, ValueError) as e:
+                    # A handler returning an unserializable value must not cost
+                    # the client its connection.
+                    self.log(f"Response is not JSON-serializable: {e}")
+                    resp_bytes = (json.dumps({
+                        "status": "error",
+                        "message": f"Response is not JSON-serializable: {e}",
+                    }) + "\n").encode('utf-8')
                 client_sock.sendall(resp_bytes)
         except Exception as e:
             self.log(f"Client handler exception: {e}")
@@ -181,6 +190,13 @@ class MCPServer:
             "layer_reorder": self._cmd_reorder_layer,
             "layer_add_alpha": self._cmd_add_alpha,
             "layer_remove_alpha": self._cmd_remove_alpha,
+            "text_layer_new": self._cmd_text_layer_new,
+            "text_set": self._cmd_text_set,
+            "text_set_font": self._cmd_text_set_font,
+            "text_set_color": self._cmd_text_set_color,
+            "text_set_justification": self._cmd_text_set_justification,
+            "text_info": self._cmd_text_info,
+            "list_fonts": self._cmd_list_fonts,
             "select_polygon": self._cmd_select_polygon,
             "select_freehand": self._cmd_select_freehand,
             "select_foreground": self._cmd_select_foreground,
@@ -342,7 +358,7 @@ class MCPServer:
 
     def _layer_info(self, layer):
         mask = layer.get_mask()
-        return {
+        info = {
             "id": layer.get_id(),
             "name": layer.get_name(),
             "width": layer.get_width(),
@@ -354,6 +370,10 @@ class MCPServer:
             "show_mask": layer.get_show_mask(),
             "edit_mask": layer.get_edit_mask(),
         }
+        if hasattr(layer, "get_text"):
+            info["is_text"] = True
+            info["text"] = layer.get_text()
+        return info
 
     def _cmd_layer_new(self, params):
         image_id = params.get("image_id")
@@ -834,6 +854,186 @@ class MCPServer:
                 "has_alpha": layer.has_alpha(),
                 "changed": bool(ok),
             },
+        }
+
+    # Text layers -------------------------------------------------------------
+
+    _UNIT_FACTORIES = {
+        "PIXEL": "pixel", "PIXELS": "pixel", "PX": "pixel",
+        "INCH": "inch", "INCHES": "inch",
+        "MM": "millimeter", "MILLIMETER": "millimeter",
+        "POINT": "point", "POINTS": "point",
+        "PERCENT": "percent",
+    }
+
+    def _unit(self, name):
+        key = str(name or "PIXEL").upper()
+        factory = self._UNIT_FACTORIES.get(key)
+        if not factory or not hasattr(Gimp.Unit, factory):
+            raise ValueError(f"Unknown unit {name!r}; use PIXEL, INCH, MM, POINT, or PERCENT")
+        return getattr(Gimp.Unit, factory)()
+
+    def _font(self, name):
+        if not name:
+            raise ValueError("Missing 'font'")
+        font = Gimp.Font.get_by_name(str(name))
+        if not font:
+            raise ValueError(f"Font not found: {name!r} (see list_fonts)")
+        return font
+
+    def _text_layer(self, layer_id):
+        layer, err = self._layer_by_id(layer_id)
+        if err:
+            return None, err
+        if not hasattr(layer, "get_text"):
+            return None, {"status": "error", "message": f"Layer {layer.get_id()} is not a text layer"}
+        return layer, None
+
+    def _enum_name(self, value):
+        nick = getattr(value, "value_nick", None)
+        return nick.upper() if nick else str(value)
+
+    def _cmd_text_layer_new(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        text = params.get("text")
+        if not isinstance(text, str) or not text:
+            return {"status": "error", "message": "Missing or empty 'text'"}
+        try:
+            size = float(params.get("size", 48.0))
+            unit = self._unit(params.get("unit", "PIXEL"))
+            font = self._font(params.get("font", "Sans-serif"))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if size <= 0:
+            return {"status": "error", "message": "size must be positive"}
+
+        color = None
+        if params.get("color") is not None:
+            try:
+                color = self._parse_color(params["color"])
+            except ValueError as e:
+                return {"status": "error", "message": str(e)}
+        try:
+            offset_x = int(params.get("x", 0))
+            offset_y = int(params.get("y", 0))
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x, y, and position must be integers"}
+
+        try:
+            layer = Gimp.TextLayer.new(img, text, font, size, unit)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not create the text layer: {e}"}
+        if not layer:
+            return {"status": "error", "message": "Could not create the text layer"}
+
+        img.insert_layer(layer, None, max(0, position))
+        # GIMP drops a text color that is set before the layer is attached, so
+        # configure the layer after inserting it. Unset color = context foreground,
+        # matching the interactive text tool.
+        if color is None:
+            color = Gimp.context_get_foreground()
+        layer.set_color(color)
+        if params.get("name"):
+            layer.set_name(str(params["name"]))
+        layer.set_offsets(offset_x, offset_y)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._text_info(layer, img)}
+
+    def _text_info(self, layer, img):
+        size, unit = layer.get_font_size()
+        offsets = layer.get_offsets()
+        color = layer.get_color()
+        rgba = color.get_rgba() if color is not None else None
+        return {
+            "layer_id": layer.get_id(),
+            "image_id": img.get_id(),
+            "name": layer.get_name(),
+            "text": layer.get_text(),
+            "font": layer.get_font().get_name() if layer.get_font() else None,
+            "font_size": size,
+            "unit": unit.get_name() if unit is not None and hasattr(unit, "get_name") else None,
+            "color": [rgba.red, rgba.green, rgba.blue, rgba.alpha] if rgba else None,
+            "justification": self._enum_name(layer.get_justification()) if hasattr(layer, "get_justification") else None,
+            "line_spacing": layer.get_line_spacing() if hasattr(layer, "get_line_spacing") else None,
+            "width": layer.get_width(),
+            "height": layer.get_height(),
+            "offset_x": offsets[1],
+            "offset_y": offsets[2],
+        }
+
+    def _cmd_text_set(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        text = params.get("text")
+        if not isinstance(text, str):
+            return {"status": "error", "message": "Missing 'text'"}
+        layer.set_text(text)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._text_info(layer, layer.get_image())}
+
+    def _cmd_text_set_font(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            font = self._font(params.get("font"))
+            size = params.get("size")
+            if size is not None:
+                size = float(size)
+                if size <= 0:
+                    raise ValueError("size must be positive")
+                unit = self._unit(params.get("unit", "PIXEL"))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+
+        layer.set_font(font)
+        if size is not None:
+            layer.set_font_size(size, unit)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._text_info(layer, layer.get_image())}
+
+    def _cmd_text_set_color(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            color = self._parse_color(params.get("color"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        layer.set_color(color)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._text_info(layer, layer.get_image())}
+
+    def _cmd_text_set_justification(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        name = str(params.get("justification", "LEFT")).upper()
+        try:
+            justification = getattr(Gimp.TextJustification, name)
+        except AttributeError:
+            return {"status": "error", "message": f"Unknown justification {name!r} (use LEFT, CENTER, RIGHT, or FILL)"}
+        layer.set_justification(justification)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._text_info(layer, layer.get_image())}
+
+    def _cmd_text_info(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        return {"status": "success", "result": self._text_info(layer, layer.get_image())}
+
+    def _cmd_list_fonts(self, params):
+        pattern = params.get("filter") or params.get("pattern")
+        fonts = Gimp.fonts_get_list(str(pattern) if pattern else None)
+        names = sorted(font.get_name() if hasattr(font, "get_name") else str(font) for font in (fonts or []))
+        return {
+            "status": "success",
+            "result": {"fonts": names[:500], "count": len(names), "filter": pattern},
         }
 
     def _cmd_select_polygon(self, params):

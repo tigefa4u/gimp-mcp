@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **146 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **148 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -18,7 +18,7 @@ layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
 layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
 layer_add_alpha, layer_remove_alpha,
 text_layer_new, text_set, text_set_font, text_set_color,
-text_set_justification, text_info, list_fonts,
+text_set_justification, text_set_layout, text_set_outline, text_info, list_fonts,
 get_colors, set_colors, swap_colors, reset_colors,
 invert, desaturate, brightness_contrast, colorize, posterize, threshold,
 list_channels, create_channel, duplicate_channel, remove_channel,
@@ -167,11 +167,15 @@ first-class tools.
 - [x] Set/get font, font size and unit (`gimp_set_text_font`, `gimp_get_text_info`)
 - [x] Text color and justification (`gimp_set_text_color`, `gimp_set_text_justification`)
 - [x] Font listing (`gimp_list_fonts`)
-- [ ] Indent, line spacing, letter spacing, language, hint style
-- [ ] Antialias and box mode
-- [ ] Outline: color, width, style, cap, join, miter, dash, antialias
-- [ ] Resize/render text layer (rasterize to pixels)
-- [ ] Path from text; text along path
+- [x] Indent, line spacing, letter spacing, language (`gimp_set_text_layout`)
+- [ ] Hint style
+- [x] Antialias (`gimp_set_text_layout`)
+- [ ] Box mode
+- [x] Outline: color, width, antialias, cap, join, miter (`gimp_set_text_outline`)
+- [ ] Outline style and dash pattern
+- [ ] Rasterize a text layer — `Layer.new_from_drawable` returns another TextLayer; use `gimp_merge_down` or flatten instead
+- [x] Path from text (`gimp_path_from_text_layer`)
+- [ ] Text along a path
 
 ### 8. Context, tools, and resources
 
@@ -259,7 +263,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 257 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 266 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -304,12 +308,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.Drawable.get_pixel()` reads the **unfiltered** drawable: GEGL filter stacks only affect the visible projection, so verify them by exporting (PNG) rather than sampling the drawable.
 - Filter opacity and blend mode are read-only in GIMP 3.2: `gimp-drawable-filter-set-opacity` does not exist and `DrawableFilter.set_opacity()` leaves the value at 1.0, so no opacity tool is exposed.
 - `gimp_get_filter_options` probes a temporary 1x1 image to read a filter's config defaults, because a `GimpDrawableFilterConfig` can only be created for an attached drawable.
+- Text outline width requires a unit (`set_outline_width(width, unit)`), and the enabled state is the `Gimp.TextOutline` enum (NONE/STROKE_ONLY/STROKE_FILL), not a boolean.
+- Rasterizing a text layer is not directly supported: `Gimp.Layer.new_from_drawable()` returns another `TextLayer`, so merge it down (`gimp_merge_down`) or flatten the image to bake the glyphs.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: stroke transforms, palette entries, text details.
+2. **P1**: stroke transforms, palette entries.
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

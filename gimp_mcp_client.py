@@ -1045,6 +1045,34 @@ def gimp_get_text_info(layer_id: int) -> str:
 
 
 @mcp.tool()
+def gimp_set_text_layout(layer_id: int, line_spacing: Optional[float] = None,
+                         letter_spacing: Optional[float] = None, indent: Optional[float] = None,
+                         language: Optional[str] = None, antialias: Optional[bool] = None) -> str:
+    """Adjust text layout: line spacing, letter spacing, indent, language, antialiasing."""
+    params = {"layer_id": layer_id}
+    for key, value in (("line_spacing", line_spacing), ("letter_spacing", letter_spacing),
+                       ("indent", indent), ("language", language), ("antialias", antialias)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("text_set_layout", params)
+
+
+@mcp.tool()
+def gimp_set_text_outline(layer_id: int, enabled: Optional[bool] = None, color: Any = None,
+                          width: Optional[float] = None, unit: str = "PIXEL",
+                          antialias: Optional[bool] = None, cap_style: Optional[str] = None,
+                          join_style: Optional[str] = None, miter_limit: Optional[float] = None) -> str:
+    """Configure the text outline: enabled, colour, width (with unit), caps, joins, miter limit."""
+    params = {"layer_id": layer_id, "unit": unit}
+    for key, value in (("enabled", enabled), ("color", color), ("width", width),
+                       ("antialias", antialias), ("cap_style", cap_style),
+                       ("join_style", join_style), ("miter_limit", miter_limit)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("text_set_outline", params)
+
+
+@mcp.tool()
 def gimp_list_fonts(filter: Optional[str] = None) -> str:
     """List available font families, optionally filtered by a substring or pattern."""
     params = {}

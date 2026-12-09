@@ -162,7 +162,9 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_text_font` | Change a text layer's font family and size |
 | `gimp_set_text_color` | Set a text layer's fill color |
 | `gimp_set_text_justification` | Align text: LEFT, CENTER, RIGHT, FILL |
-| `gimp_get_text_info` | Report text, font, size, unit, color, justification, bounds |
+| `gimp_set_text_layout` | Line spacing, letter spacing, indent, language, antialias |
+| `gimp_set_text_outline` | Outline colour, width, antialias, caps, joins, miter |
+| `gimp_get_text_info` | Report text, font, size, unit, color, justification, layout, outline, bounds |
 | `gimp_list_fonts` | List font identifiers, optionally filtered |
 | `gimp_get_colors` / `gimp_set_colors` | Read or set the foreground/background colors |
 | `gimp_swap_colors` / `gimp_reset_colors` | Swap or reset to GIMP's default colors |

@@ -197,6 +197,8 @@ class MCPServer:
             "text_set_color": self._cmd_text_set_color,
             "text_set_justification": self._cmd_text_set_justification,
             "text_info": self._cmd_text_info,
+            "text_set_layout": self._cmd_text_set_layout,
+            "text_set_outline": self._cmd_text_set_outline,
             "list_fonts": self._cmd_list_fonts,
             "get_colors": self._cmd_get_colors,
             "set_colors": self._cmd_set_colors,
@@ -1043,6 +1045,11 @@ class MCPServer:
             "color": [rgba.red, rgba.green, rgba.blue, rgba.alpha] if rgba else None,
             "justification": self._enum_name(layer.get_justification()) if hasattr(layer, "get_justification") else None,
             "line_spacing": layer.get_line_spacing() if hasattr(layer, "get_line_spacing") else None,
+            "letter_spacing": layer.get_letter_spacing() if hasattr(layer, "get_letter_spacing") else None,
+            "indent": layer.get_indent() if hasattr(layer, "get_indent") else None,
+            "language": layer.get_language() if hasattr(layer, "get_language") else None,
+            "antialias": layer.get_antialias() if hasattr(layer, "get_antialias") else None,
+            "outline": self._text_outline_info(layer) if hasattr(layer, "get_outline") else None,
             "width": layer.get_width(),
             "height": layer.get_height(),
             "offset_x": offsets[1],
@@ -2921,6 +2928,112 @@ class MCPServer:
             "status": "success",
             "result": {"merged": bool(ok), "filters": count, "remaining": len(layer.get_filters())},
         }
+
+    def _text_outline_info(self, layer):
+        width, unit = layer.get_outline_width()
+        color = layer.get_outline_color()
+        rgba = color.get_rgba() if color is not None else None
+        return {
+            "enabled": self._enum_name(layer.get_outline()),
+            "width": width,
+            "unit": unit.get_name() if unit is not None and hasattr(unit, "get_name") else None,
+            "color": [rgba.red, rgba.green, rgba.blue, rgba.alpha] if rgba else None,
+            "antialias": layer.get_outline_antialias() if hasattr(layer, "get_outline_antialias") else None,
+            "cap_style": self._enum_name(layer.get_outline_cap_style()),
+            "join_style": self._enum_name(layer.get_outline_join_style()),
+            "miter_limit": layer.get_outline_miter_limit(),
+        }
+
+    def _cmd_text_set_layout(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("line_spacing") is not None:
+                value = float(params["line_spacing"])
+                layer.set_line_spacing(value)
+                changed["line_spacing"] = value
+            if params.get("letter_spacing") is not None:
+                value = float(params["letter_spacing"])
+                layer.set_letter_spacing(value)
+                changed["letter_spacing"] = value
+            if params.get("indent") is not None:
+                value = float(params["indent"])
+                layer.set_indent(value)
+                changed["indent"] = value
+            if params.get("language") is not None:
+                language = str(params["language"])
+                if not language:
+                    return {"status": "error", "message": "language must not be empty"}
+                layer.set_language(language)
+                changed["language"] = language
+            if params.get("antialias") is not None:
+                layer.set_antialias(bool(params["antialias"]))
+                changed["antialias"] = bool(params["antialias"])
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide line_spacing, letter_spacing, indent, language, or antialias"}
+        Gimp.displays_flush()
+        result = self._text_info(layer, layer.get_image())
+        result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    def _cmd_text_set_outline(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("enabled") is not None:
+                layer.set_outline(bool(params["enabled"]))
+                changed["enabled"] = bool(params["enabled"])
+            if params.get("color") is not None:
+                layer.set_outline_color(self._parse_color(params["color"]))
+                changed["color"] = True
+            if params.get("width") is not None:
+                width = float(params["width"])
+                if width < 0:
+                    return {"status": "error", "message": "width must not be negative"}
+                unit = self._unit(params.get("unit", "PIXEL"))
+                layer.set_outline_width(width, unit)
+                changed["width"] = width
+            if params.get("antialias") is not None:
+                layer.set_outline_antialias(bool(params["antialias"]))
+                changed["antialias"] = bool(params["antialias"])
+            if params.get("cap_style") is not None:
+                cap_name = str(params["cap_style"]).upper()
+                try:
+                    cap = getattr(Gimp.CapStyle, cap_name)
+                except AttributeError:
+                    caps = ", ".join(n for n in dir(Gimp.CapStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown cap style {cap_name!r} (use {caps})"}
+                layer.set_outline_cap_style(cap)
+                changed["cap_style"] = cap_name
+            if params.get("join_style") is not None:
+                join_name = str(params["join_style"]).upper()
+                try:
+                    join = getattr(Gimp.JoinStyle, join_name)
+                except AttributeError:
+                    joins = ", ".join(n for n in dir(Gimp.JoinStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown join style {join_name!r} (use {joins})"}
+                layer.set_outline_join_style(join)
+                changed["join_style"] = join_name
+            if params.get("miter_limit") is not None:
+                miter = float(params["miter_limit"])
+                if miter < 1.0:
+                    return {"status": "error", "message": "miter_limit must be at least 1.0"}
+                layer.set_outline_miter_limit(miter)
+                changed["miter_limit"] = miter
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide enabled, color, width, antialias, cap_style, join_style, or miter_limit"}
+        Gimp.displays_flush()
+        result = self._text_info(layer, layer.get_image())
+        result["changed"] = changed
+        return {"status": "success", "result": result}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

@@ -324,6 +324,29 @@ def test_text(bridge, workdir):
         check("justification applied", centered["justification"] == "CENTER", str(centered["justification"]))
         info = bridge.ok("text_info", layer_id=layer_id)
         check("get_text_info matches the layer", info["layer_id"] == layer_id and info["justification"] == "CENTER")
+        check("text info exposes layout", {"line_spacing", "letter_spacing", "indent", "language", "antialias"} <= set(info),
+              str(sorted(info))[:80])
+
+        layout = bridge.ok("text_set_layout", layer_id=layer_id, line_spacing=6, letter_spacing=2,
+                           indent=4, antialias=False)
+        check("text layout applied",
+              layout["line_spacing"] == 6.0 and layout["letter_spacing"] == 2.0
+              and layout["indent"] == 4.0 and layout["antialias"] is False, str(layout["changed"]))
+        check("layout language set", "en" in (bridge.ok("text_set_layout", layer_id=layer_id, language="en")["language"] or ""),
+              "")
+        check("empty layout refused", "Provide line_spacing" in bridge.err("text_set_layout", layer_id=layer_id))
+
+        outline = bridge.ok("text_set_outline", layer_id=layer_id, enabled=True, color="#FF0000", width=3,
+                            antialias=True, cap_style="ROUND", join_style="BEVEL", miter_limit=2)
+        check("outline enabled", outline["outline"]["enabled"] == "STROKE_ONLY", str(outline["outline"]["enabled"]))
+        check("outline width and colour",
+              outline["outline"]["width"] == 3.0 and outline["outline"]["color"][0] > 0.99, str(outline["outline"]))
+        check("outline caps and joins",
+              outline["outline"]["cap_style"] == "ROUND" and outline["outline"]["join_style"] == "BEVEL", "")
+        check("bad outline cap refused", "Unknown cap style" in bridge.err(
+            "text_set_outline", layer_id=layer_id, cap_style="POINTY"))
+        check("empty outline update refused", "Provide enabled" in bridge.err(
+            "text_set_outline", layer_id=layer_id))
 
         out = os.path.join(workdir, "text.png")
         bridge.ok("export_image", image_id=image_id, path=out)

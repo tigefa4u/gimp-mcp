@@ -26,6 +26,27 @@ DEFAULT_PORT = int(os.environ.get("GIMP_MCP_PORT", "9876"))
 # GIMP_MCP_TIMEOUT (seconds) for long-running Python/PDB calls.
 SOCKET_TIMEOUT = float(os.environ.get("GIMP_MCP_TIMEOUT", "90"))
 
+# Commands that only read GIMP state. If the bridge connection dies before a
+# response, these can be retried once without changing the image; mutating
+# commands are never retried because they may have already executed.
+READ_ONLY_COMMANDS = frozenset({
+    "ping", "status",
+    "image_list", "image_get", "image_file_get", "image_resolution_get",
+    "image_metadata_get", "image_thumbnail",
+    "layer_list", "layer_bounds", "layer_thumbnail",
+    "list_channels", "list_paths", "list_fonts", "list_filters",
+    "list_filter_operations", "list_resources", "list_load_formats",
+    "list_export_formats", "list_buffers",
+    "channel_info", "path_info", "text_info", "format_info",
+    "filter_options", "get_export_options", "get_colors", "get_layer_mask",
+    "get_pixel", "histogram", "grid_get", "guide_list", "guide_find",
+    "palette_get", "buffer_list", "metadata_get", "parasite_get",
+    "parasite_list", "sample_get", "sample_list", "selected_items_get",
+    "selected_layers_get", "simulation_get", "color_profile_get",
+    "link_layer_get", "vector_layer_get", "floating_sel_get",
+    "context_get", "context_save", "pdb_info", "pdb_list", "help_topics",
+})
+
 
 class GimpConnection:
     """Manages persistent or auto-reconnecting TCP socket connection to GIMP plugin."""
@@ -77,38 +98,54 @@ class GimpConnection:
         if readable:
             self.close()
 
-    def send_command(self, command: str, params: Optional[dict] = None) -> dict:
+    def send_command(self, command: str, params: Optional[dict] = None,
+                     retry: Optional[bool] = None) -> dict:
         # Serialize requests: FastMCP may call tools from several threads, and
         # one socket can only carry one request/response pair at a time.
+        if retry is None:
+            retry = command in READ_ONLY_COMMANDS
+        attempts = 2 if retry else 1
         with self._lock:
-            self._drop_if_closed()
-            if not self.sock:
-                self.connect()
+            for attempt in range(1, attempts + 1):
+                last_attempt = attempt == attempts
+                try:
+                    self._drop_if_closed()
+                    if not self.sock:
+                        self.connect()
 
-            payload = {
-                "command": command,
-                "type": command,  # Backwards compatibility
-                "params": params or {}
-            }
-            msg = json.dumps(payload) + "\n"
-
-            try:
-                self.sock.sendall(msg.encode('utf-8'))
-                line = self.file_in.readline()
-                if not line:
-                    raise ConnectionError("Server closed connection unexpectedly")
-                return json.loads(line)
-            except (socket.timeout, TimeoutError) as e:
-                self.close()
-                raise ConnectionError(
-                    f"Timed out after {SOCKET_TIMEOUT:.0f}s waiting for GIMP. "
-                    "The command may still be running; it was not retried to avoid "
-                    "executing it twice."
-                ) from e
-            except Exception as e:
-                self.close()
-                raise ConnectionError(f"Communication error with GIMP: {e}") from e
-
+                    payload = {
+                        "command": command,
+                        "type": command,  # Backwards compatibility
+                        "params": params or {}
+                    }
+                    msg = json.dumps(payload) + "\n"
+                    self.sock.sendall(msg.encode('utf-8'))
+                    line = self.file_in.readline()
+                    if not line:
+                        raise ConnectionError("Server closed connection unexpectedly")
+                    return json.loads(line)
+                except (socket.timeout, TimeoutError) as e:
+                    self.close()
+                    if last_attempt:
+                        note = (" (read-only command was retried once)" if retry
+                                else " (mutating command was not retried)")
+                        raise ConnectionError(
+                            f"Timed out after {SOCKET_TIMEOUT:.0f}s waiting for GIMP{note}. "
+                            "The command may still be running."
+                        ) from e
+                except ConnectionError as e:
+                    self.close()
+                    if last_attempt:
+                        note = (" (read-only command was retried once)" if retry
+                                else " (mutating command was not retried: it may have already executed)")
+                        raise ConnectionError(f"Communication error with GIMP: {e}{note}") from e
+                except (OSError, ValueError) as e:
+                    # Socket errors are retryable for read-only commands; JSON
+                    # decode errors are not (the server answered garbage).
+                    self.close()
+                    if isinstance(e, ValueError) or last_attempt:
+                        raise ConnectionError(f"Communication error with GIMP: {e}") from e
+            raise ConnectionError("Communication error with GIMP: no response")
 
 # Global connection instance
 _gimp_conn: Optional[GimpConnection] = None

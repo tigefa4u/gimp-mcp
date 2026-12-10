@@ -5,3 +5,7 @@ uv = "latest"
 [tasks.test]
 description = "Install the plug-in and run the headless smoke test"
 run = "python3 install.py && python3 tests/headless_smoke.py --start"
+
+[tasks.test-client]
+description = "Run the client bridge resilience tests (no GIMP required)"
+run = "python3 tests/test_client_resilience.py"

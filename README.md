@@ -481,6 +481,10 @@ Contributions to GIMP-MCP are welcome! Whether you are fixing bugs, improving GI
   guard) and can be raised for long Python/PDB work with `GIMP_MCP_TIMEOUT`
   (seconds). A client timeout never retries the command, because it may have
   already executed.
+- A read-only command (list/get/probe) that loses the connection before a
+  response is retried **once**; mutating commands are never retried, because
+  they may have already executed. `python3 tests/test_client_resilience.py`
+  covers both paths with a fake bridge.
 - Error responses carry a `code`: `INVALID_REQUEST`, `UNKNOWN_COMMAND`,
   `TIMEOUT`, `TOOL_ERROR` (a validated handler refused the request;
   `message` is the human-readable reason), or `INTERNAL_ERROR` (unexpected

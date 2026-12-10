@@ -44,6 +44,7 @@ tools** over GIMP 3.2.8, with a 593-check headless integration suite.
 - Parasites, guides/grid/sample points, display present, progress, messages,
   help topics.
 - Infrastructure: typed error codes and tracebacks, configurable client timeout,
+  read-only retry on a dropped bridge connection,
   generated tool reference (`docs/TOOLS.md`), installer GIMP-version checks,
   security note.
 

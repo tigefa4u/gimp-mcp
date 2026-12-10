@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **241 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **245 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -72,6 +72,7 @@ transform_shear, transform_matrix, transform_2d, transform_perspective, set_tatt
 selection_sharpen, selection_flood, set_dither_matrix,
 text_set_advanced, channel_info, set_channel_color_tag, set_layer_color_tag,
 set_layer_mode, pick_color,
+context_save, context_restore, selected_items_get, selected_items_set,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -105,7 +106,7 @@ first-class tools.
 - [x] Undo groups and undo enable/disable (`gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_enabled`)
 - [ ] Redo — GIMP 3 has no undo/redo PDB procedure
 - [x] Selected layers getters/setters (`gimp_get_selected_layers`, `gimp_set_selected_layers`)
-- [ ] Selected drawables/channels/paths getters/setters
+- [x] Selected channel/path/drawable getters and channel/path setters (`gimp_get_selected_items`, `gimp_set_selected_items`; layers have their own tools)
 - [x] Image colour picker (`gimp_pick_color`) and the default new-layer mode reported by `gimp_get_image`; the default layer *name* has no API and the mode is read-only
 - [x] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
 - [x] Import/export paths from file (`gimp_import_paths`, `gimp_export_path`)
@@ -163,7 +164,7 @@ first-class tools.
 - [x] Translate the selection (`gimp_translate_selection`); its bounds are reported by the selection tools and by the translate result
 - [x] Select item alpha / channel content (`gimp-image-select-item` via `gimp_channel_to_selection`)
 - [ ] Selection editor / interactive selection control
-- [ ] Isolate and restore all context state used by selection (feather, threshold, antialias, sample merged)
+- [x] Save/restore the context state used by selection (`gimp_context_save`/`gimp_context_restore` cover feather, feather radius, threshold, antialias, and sample merged)
 
 ### 5. Channels
 
@@ -220,7 +221,7 @@ first-class tools.
 - [x] Transform direction and resize mode (`gimp_transform_options`), brush dynamics and paint fade (`gimp_dynamics`: enable, emulate, name, fade length/repeat)
 - [x] Resource rename/delete for palettes, brushes, gradients, patterns, and fonts (`gimp_rename_resource`, `gimp_delete_resource`; built-ins are read-only); resource refresh and popups stay interactive
 - [x] Buffer management: named copy/paste, list, rename, delete (`gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`)
-- [ ] Save/restore plugin context around tools
+- [x] Save/restore plugin context around tools (`gimp_context_save`, `gimp_context_restore`: colours, resources, brush, line, sampling, interpolation, paint method, transform, dynamics, fade, dash)
 
 ### 9. File formats and export
 
@@ -284,13 +285,13 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Generic resource arguments: brush, gradient, palette, pattern, font, dynamics
 - [x] `GimpCoreObjectArray` and `GimpColorArray` return decoding (`Gimp.ValueArray.get_core_object_array` / `get_color_array`)
 - [ ] Complete return serialization: primitive arrays stay `GBoxed`; colors, files, objects, and object arrays are decoded
-- [ ] Context isolation for every tool: sample threshold, sample merged, antialias, interpolation, transform direction, paint options
+- [ ] Context isolation for every tool: `gimp_context_save`/`gimp_context_restore` provide the mechanism, but tools do not snapshot/restore automatically
 - [x] Display tracking for `gimp_close_image` (ids recorded when the server creates a display, deleted before the image)
 - [ ] Cancellation/progress for long-running PDB and Python calls
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 544 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 558 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -366,13 +367,14 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp-image-convert-set-dither-matrix` has no image argument: it sets a plug-in-process-wide matrix used by later indexed conversions. The matrix travels as `GBytes` (built with `GLib.Bytes.new`), values must be 1-255, and a 0x0 size with no matrix resets the default. Selection sharpen/flood need a non-empty selection.
 - Text has a hint style (`Gimp.TextHintStyle`: FULL/MEDIUM/SLIGHT/NONE) and outline dash offset/direction, but no box mode and no outline dash pattern. `Gimp.Channel.type()` returns the channel's `Gimp.ImageType` (e.g. `GRAY_IMAGE`), not a channel role; channel/layer colour tags use `Gimp.ColorTag` (NONE/RED/ORANGE/YELLOW/GREEN/BLUE/VIOLET/GRAY/BROWN).
 - Layer modes are GI setters: `set_mode(Gimp.LayerMode)`, `set_composite_mode(Gimp.LayerCompositeMode)`, `set_composite_space`/`set_blend_space(Gimp.LayerColorSpace)`. `gimp-image-pick-color` takes an unconstructable drawables array, but `Image.pick_color([drawable], x, y, merged, average, radius)` accepts a plain list and returns `(ok, GeglColor)`. The default new-layer mode has a getter only.
+- `Gimp.context_set_brush`/`_set_pattern`/`_set_gradient`/`_set_palette`/`_set_font` require resource objects, not names; `gimp_context_restore` resolves names through the same lookup as `gimp_set_resource`. Context save/restore is explicit (not automatic per tool) and a partial restore returns `status: error` with `applied` and `errors` in the result.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, and layer modes are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, and context save/restore are done).
 
 ## PDB coverage appendix
 

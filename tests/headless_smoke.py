@@ -1980,6 +1980,74 @@ def test_layer_modes_and_pick_color(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_context_save_restore_and_selected_items(bridge):
+    section("context save/restore and selected items")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    other = None
+    try:
+        saved = bridge.ok("context_save")
+        check("context snapshot complete", saved["paint_method"] and saved["transform_direction"]
+              and "line_dash" in saved, str(list(saved)[:6]))
+
+        bridge.ok("set_colors", foreground="#00FF00", background="#0000FF")
+        bridge.ok("set_brush_options", size=13, hardness=0.9)
+        bridge.ok("set_interpolation", interpolation="NONE")
+        bridge.ok("transform_options", direction="BACKWARD", resize="CLIP")
+        bridge.ok("line_dash", pattern=[3.0, 1.0], offset=1.0)
+
+        restored = bridge.ok("context_restore", state=saved)
+        check("context restored", restored["errors"] == [] and "foreground" in restored["applied"],
+              str(restored["errors"]))
+        context = bridge.ok("context_get")
+        foreground = saved["foreground"]
+        check("colours restored", all(abs(a - b) < 1e-4 for a, b in zip(context["foreground"], foreground)),
+              str([round(v, 3) for v in context["foreground"]]))
+        check("brush size restored", abs(context["brush_size"] - saved["brush_size"]) < 1e-4,
+              str(context["brush_size"]))
+        check("interpolation restored", context["interpolation"] == saved["interpolation"],
+              str(context["interpolation"]))
+        after = bridge.ok("context_save")
+        check("transform direction restored",
+              after["transform_direction"] == saved["transform_direction"],
+              str(after["transform_direction"]))
+        check("dash restored", after["line_dash"] == saved["line_dash"], str(after["line_dash"]))
+        check("restore requires a state", "'state' must be an object" in bridge.err(
+            "context_restore", state=[1, 2]))
+
+        partial = bridge.call("context_restore", state={"brush": "no-such-brush", "antialias": True})
+        check("partial restore reports errors", partial["status"] == "error"
+              and "brush" in partial["message"] and partial["result"]["applied"] == ["antialias"],
+              str(partial.get("message")))
+
+        channel = bridge.ok("create_channel", image_id=image_id, name="sel-channel",
+                            width=10, height=10)
+        path = bridge.ok("path_create", image_id=image_id, name="sel-path")
+        bridge.ok("path_add_stroke", image_id=image_id, path_id=path["id"],
+                  points=[[1, 1], [5, 5]], closed=False)
+        selected = bridge.ok("selected_items_set", image_id=image_id,
+                             channel_ids=[channel["id"]], path_ids=[path["id"]])
+        check("selected items set", selected["channels"] == [channel["id"]]
+              and selected["paths"] == [path["id"]], str(selected))
+        read = bridge.ok("selected_items_get", image_id=image_id)
+        check("selected items read", read["channels"] == [channel["id"]]
+              and read["paths"] == [path["id"]], str(read))
+        check("selected items validate ids", "not found" in bridge.err(
+            "selected_items_set", image_id=image_id, channel_ids=[999999]))
+        check("selected items need input", "Provide 'channel_ids'" in bridge.err(
+            "selected_items_set", image_id=image_id))
+
+        other = bridge.ok("image_new", width=10, height=10, fill_type="WHITE")
+        foreign = bridge.ok("create_channel", image_id=other["image_id"], name="foreign",
+                            width=5, height=5)
+        check("foreign item refused", "does not belong to image" in bridge.err(
+            "selected_items_set", image_id=image_id, channel_ids=[foreign["id"]]))
+    finally:
+        if other is not None:
+            bridge.ok("close_image", image_id=other["image_id"])
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2055,6 +2123,7 @@ def main():
         test_selection_helpers_and_dither(bridge)
         test_text_advanced_and_channel_attrs(bridge)
         test_layer_modes_and_pick_color(bridge)
+        test_context_save_restore_and_selected_items(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

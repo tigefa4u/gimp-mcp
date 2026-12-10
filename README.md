@@ -344,6 +344,10 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_set_layer_color_tag` | Set a layer's colour tag |
 | `gimp_set_layer_mode` | Set blend mode, composite mode, and composite/blend colour space |
 | `gimp_pick_color` | Sample a colour from the image |
+| `gimp_context_save` | Snapshot the full tool context (colours, resources, paint, sampling) |
+| `gimp_context_restore` | Restore a context snapshot, reporting partial failures |
+| `gimp_get_selected_items` | Report selected layer/channel/path/drawable ids |
+| `gimp_set_selected_items` | Select channels and/or paths by id |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

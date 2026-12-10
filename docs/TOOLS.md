@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-241 first-class MCP tools. Every tool returns a JSON object; errors
+245 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -31,6 +31,8 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_color_balance`](#gimp-color-balance)
 - [`gimp_colorize`](#gimp-colorize)
 - [`gimp_combine_masks`](#gimp-combine-masks)
+- [`gimp_context_restore`](#gimp-context-restore)
+- [`gimp_context_save`](#gimp-context-save)
 - [`gimp_convert_color_profile`](#gimp-convert-color-profile)
 - [`gimp_convert_image_mode`](#gimp-convert-image-mode)
 - [`gimp_copy`](#gimp-copy)
@@ -93,6 +95,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_pdb_info`](#gimp-get-pdb-info)
 - [`gimp_get_pixel`](#gimp-get-pixel)
 - [`gimp_get_sample_point`](#gimp-get-sample-point)
+- [`gimp_get_selected_items`](#gimp-get-selected-items)
 - [`gimp_get_selected_layers`](#gimp-get-selected-layers)
 - [`gimp_get_simulation`](#gimp-get-simulation)
 - [`gimp_get_text_info`](#gimp-get-text-info)
@@ -220,6 +223,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_pixel`](#gimp-set-pixel)
 - [`gimp_set_resource`](#gimp-set-resource)
 - [`gimp_set_sample_options`](#gimp-set-sample-options)
+- [`gimp_set_selected_items`](#gimp-set-selected-items)
 - [`gimp_set_selected_layers`](#gimp-set-selected-layers)
 - [`gimp_set_simulation`](#gimp-set-simulation)
 - [`gimp_set_tattoo`](#gimp-set-tattoo)
@@ -464,6 +468,22 @@ gimp_combine_masks(image_id: int, channel1_id: int, channel2_id: int, operation:
 ```
 
 Combine channel2 into channel1 with REPLACE/ADD/SUBTRACT/INTERSECT at an offset.
+
+## gimp_context_restore
+
+```python
+gimp_context_restore(state: dict)
+```
+
+Restore a context snapshot from gimp_context_save (reports partial failures).
+
+## gimp_context_save
+
+```python
+gimp_context_save()
+```
+
+Snapshot the full tool context (colours, resources, line, sampling, paint).
 
 ## gimp_convert_color_profile
 
@@ -1019,6 +1039,14 @@ gimp_get_sample_point(image_id: int, sample_point_id: int)
 ```
 
 Report one sample point's position.
+
+## gimp_get_selected_items
+
+```python
+gimp_get_selected_items(image_id: int)
+```
+
+Report selected layer, channel, path, and drawable ids.
 
 ## gimp_get_selected_layers
 
@@ -2157,6 +2185,14 @@ gimp_set_sample_options(threshold: Optional[float] = None, merged: Optional[bool
 ```
 
 Adjust color-sampling behaviour (threshold 0-1, merged, criterion, transparent).
+
+## gimp_set_selected_items
+
+```python
+gimp_set_selected_items(image_id: int, channel_ids: Optional[list] = None, path_ids: Optional[list] = None)
+```
+
+Select channels and/or paths by id (layers use gimp_set_selected_layers).
 
 ## gimp_set_selected_layers
 

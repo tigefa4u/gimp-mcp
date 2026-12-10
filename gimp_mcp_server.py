@@ -275,6 +275,10 @@ class MCPServer:
             "set_layer_color_tag": self._cmd_set_layer_color_tag,
             "set_layer_mode": self._cmd_set_layer_mode,
             "pick_color": self._cmd_pick_color,
+            "context_save": self._cmd_context_save,
+            "context_restore": self._cmd_context_restore,
+            "selected_items_get": self._cmd_selected_items_get,
+            "selected_items_set": self._cmd_selected_items_set,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5495,6 +5499,178 @@ class MCPServer:
             "result": {"x": x, "y": y, "color": self._serialize_val(color),
                        "sample_merged": bool(params.get("sample_merged", True))},
         }
+
+    # Context save/restore and selected items ---------------------------------
+
+    def _cmd_context_save(self, params):
+        snapshot = self._context_snapshot()
+        for key, getter in (("brush_angle", "context_get_brush_angle"),
+                            ("brush_aspect", "context_get_brush_aspect"),
+                            ("brush_force", "context_get_brush_force")):
+            method = getattr(Gimp, getter, None)
+            if method is not None:
+                try:
+                    snapshot[key] = method()
+                except Exception:
+                    pass
+        snapshot["paint_method"] = Gimp.context_get_paint_method()
+        snapshot["dynamics_enabled"] = bool(Gimp.context_are_dynamics_enabled())
+        snapshot["emulate_dynamics"] = bool(Gimp.context_get_emulate_brush_dynamics())
+        snapshot["fade_length"] = Gimp.context_get_paint_fade_length()
+        snapshot["fade_repeat"] = self._enum_name(Gimp.context_get_paint_fade_repeat())
+        snapshot["transform_direction"] = self._enum_name(Gimp.context_get_transform_direction())
+        snapshot["transform_resize"] = self._enum_name(Gimp.context_get_transform_resize())
+        dash = Gimp.context_get_line_dash_pattern()
+        snapshot["line_dash"] = list(dash[1]) if isinstance(dash, tuple) and len(dash) > 1 else list(dash or [])
+        snapshot["line_dash_offset"] = Gimp.context_get_line_dash_offset()
+        return {"status": "success", "result": snapshot}
+
+    def _cmd_context_restore(self, params):
+        state = params.get("state")
+        if not isinstance(state, dict):
+            return {"status": "error", "message": "'state' must be an object from gimp_context_save"}
+        applied, errors = [], []
+
+        def attempt(label, action):
+            try:
+                result = action()
+                if result is False:
+                    errors.append(f"{label}: rejected by GIMP")
+                else:
+                    applied.append(label)
+            except Exception as e:
+                errors.append(f"{label}: {e}")
+
+        def color(value):
+            return self._parse_color(value)
+
+        if state.get("foreground") is not None:
+            attempt("foreground", lambda: Gimp.context_set_foreground(color(state["foreground"])))
+        if state.get("background") is not None:
+            attempt("background", lambda: Gimp.context_set_background(color(state["background"])))
+        for key in ("brush", "pattern", "gradient", "palette", "font"):
+            if state.get(key):
+                def apply_resource(key=key):
+                    outcome = self._cmd_set_resource({"type": key, "name": str(state[key])})
+                    if outcome.get("status") != "success":
+                        raise RuntimeError(outcome.get("message", "rejected"))
+                    return True
+                attempt(key, apply_resource)
+        if state.get("dynamics"):
+            attempt("dynamics", lambda: Gimp.context_set_dynamics_name(str(state["dynamics"])))
+        for key, setter in (("brush_size", "context_set_brush_size"),
+                            ("brush_hardness", "context_set_brush_hardness"),
+                            ("brush_spacing", "context_set_brush_spacing"),
+                            ("brush_angle", "context_set_brush_angle"),
+                            ("brush_aspect", "context_set_brush_aspect"),
+                            ("brush_force", "context_set_brush_force"),
+                            ("line_width", "context_set_line_width"),
+                            ("line_miter_limit", "context_set_line_miter_limit"),
+                            ("sample_threshold", "context_set_sample_threshold"),
+                            ("line_dash_offset", "context_set_line_dash_offset")):
+            if state.get(key) is not None:
+                attempt(key, lambda key=key, setter=setter: getattr(Gimp, setter)(float(state[key])))
+        if state.get("line_cap"):
+            attempt("line_cap", lambda: Gimp.context_set_line_cap_style(
+                self._context_enum(state["line_cap"], Gimp.CapStyle, "line cap style")))
+        if state.get("line_join"):
+            attempt("line_join", lambda: Gimp.context_set_line_join_style(
+                self._context_enum(state["line_join"], Gimp.JoinStyle, "line join style")))
+        if state.get("sample_criterion"):
+            attempt("sample_criterion", lambda: Gimp.context_set_sample_criterion(
+                self._context_enum(state["sample_criterion"], Gimp.SelectCriterion, "sample criterion")))
+        if state.get("interpolation"):
+            attempt("interpolation", lambda: Gimp.context_set_interpolation(
+                self._context_enum(state["interpolation"], Gimp.InterpolationType, "interpolation")))
+        if state.get("transform_direction"):
+            attempt("transform_direction", lambda: Gimp.context_set_transform_direction(
+                self._context_enum(state["transform_direction"], Gimp.TransformDirection, "transform direction")))
+        if state.get("transform_resize"):
+            attempt("transform_resize", lambda: Gimp.context_set_transform_resize(
+                self._context_enum(state["transform_resize"], Gimp.TransformResize, "transform resize")))
+        for key, setter in (("sample_merged", "context_set_sample_merged"),
+                            ("sample_transparent", "context_set_sample_transparent"),
+                            ("antialias", "context_set_antialias"),
+                            ("feather", "context_set_feather")):
+            if state.get(key) is not None:
+                attempt(key, lambda key=key, setter=setter: getattr(Gimp, setter)(bool(state[key])))
+        if state.get("feather_radius") is not None:
+            attempt("feather_radius", lambda: Gimp.context_set_feather_radius(
+                float(state["feather_radius"]), float(state["feather_radius"])))
+        if state.get("paint_method"):
+            attempt("paint_method", lambda: Gimp.context_set_paint_method(str(state["paint_method"])))
+        if state.get("dynamics_enabled") is not None:
+            attempt("dynamics_enabled", lambda: Gimp.context_enable_dynamics(bool(state["dynamics_enabled"])))
+        if state.get("emulate_dynamics") is not None:
+            attempt("emulate_dynamics", lambda: Gimp.context_set_emulate_brush_dynamics(
+                bool(state["emulate_dynamics"])))
+        if state.get("fade_length") is not None:
+            attempt("fade_length", lambda: Gimp.context_set_paint_fade_length(float(state["fade_length"])))
+        if state.get("fade_repeat"):
+            attempt("fade_repeat", lambda: Gimp.context_set_paint_fade_repeat(
+                self._context_enum(state["fade_repeat"], Gimp.RepeatMode, "repeat mode")))
+        if isinstance(state.get("line_dash"), list):
+            attempt("line_dash", lambda: Gimp.context_set_line_dash_pattern(
+                [float(value) for value in state["line_dash"]]))
+        Gimp.displays_flush()
+        payload = {"applied": applied, "errors": errors}
+        if errors:
+            return {"status": "error", "message": "Partial restore: " + "; ".join(errors),
+                    "result": payload}
+        return {"status": "success", "result": payload}
+
+    def _cmd_selected_items_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+
+        def ids(items):
+            return [item.get_id() for item in (items or [])]
+
+        return {
+            "status": "success",
+            "result": {
+                "image_id": img.get_id(),
+                "layers": ids(img.get_selected_layers()),
+                "channels": ids(img.get_selected_channels()),
+                "paths": ids(img.get_selected_paths()),
+                "drawables": ids(img.get_selected_drawables()),
+            },
+        }
+
+    def _cmd_selected_items_set(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        changed = {}
+        for key, setter in (("channel_ids", "set_selected_channels"),
+                            ("path_ids", "set_selected_paths")):
+            if params.get(key) is None:
+                continue
+            values = params[key]
+            if not isinstance(values, list):
+                return {"status": "error", "message": f"'{key}' must be a list of ids"}
+            items = []
+            for value in values:
+                try:
+                    item = Gimp.Item.get_by_id(int(value))
+                except (TypeError, ValueError):
+                    return {"status": "error", "message": f"Invalid id in {key}: {value!r}"}
+                if not item:
+                    return {"status": "error", "message": f"Item {value} not found"}
+                owner = item.get_image()
+                if not owner or owner.get_id() != img.get_id():
+                    return {"status": "error", "message": f"Item {value} does not belong to image {img.get_id()}"}
+                items.append(item)
+            if not getattr(img, setter)(items):
+                return {"status": "error", "message": f"GIMP rejected the new {key}"}
+            changed[key] = [item.get_id() for item in items]
+        if not changed:
+            return {"status": "error", "message": "Provide 'channel_ids' and/or 'path_ids'"}
+        Gimp.displays_flush()
+        result = self._cmd_selected_items_get({"image_id": img.get_id()})["result"]
+        result["changed"] = changed
+        return {"status": "success", "result": result}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

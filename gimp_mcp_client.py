@@ -2499,6 +2499,35 @@ def gimp_pick_color(image_id: int, x: float, y: float, layer_id: Optional[int] =
         params["layer_id"] = layer_id
     return execute_cmd("pick_color", params)
 
+@mcp.tool()
+def gimp_context_save() -> str:
+    """Snapshot the full tool context (colours, resources, line, sampling, paint)."""
+    return execute_cmd("context_save", {})
+
+
+@mcp.tool()
+def gimp_context_restore(state: dict) -> str:
+    """Restore a context snapshot from gimp_context_save (reports partial failures)."""
+    return execute_cmd("context_restore", {"state": state})
+
+
+@mcp.tool()
+def gimp_get_selected_items(image_id: int) -> str:
+    """Report selected layer, channel, path, and drawable ids."""
+    return execute_cmd("selected_items_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_selected_items(image_id: int, channel_ids: Optional[list] = None,
+                            path_ids: Optional[list] = None) -> str:
+    """Select channels and/or paths by id (layers use gimp_set_selected_layers)."""
+    params = {"image_id": image_id}
+    if channel_ids is not None:
+        params["channel_ids"] = channel_ids
+    if path_ids is not None:
+        params["path_ids"] = path_ids
+    return execute_cmd("selected_items_set", params)
+
 
 # Backward compatibility tool
 @mcp.tool()

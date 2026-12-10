@@ -284,6 +284,8 @@ class MCPServer:
             "metadata_load": self._cmd_metadata_load,
             "metadata_set_tag": self._cmd_metadata_set_tag,
             "metadata_clear_tag": self._cmd_metadata_clear_tag,
+            "move_guide": self._cmd_move_guide,
+            "get_layer_mask": self._cmd_get_layer_mask,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5816,6 +5818,68 @@ class MCPServer:
             return {"status": "error", "message": f"Could not clear tag {tag}: {e}"}
         img.set_metadata(meta)
         return {"status": "success", "result": {"tag": str(tag), "cleared": True}}
+
+    # Guide move and layer mask access ---------------------------------------
+
+    def _cmd_move_guide(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        guide_id = params.get("guide_id")
+        if guide_id is None:
+            return {"status": "error", "message": "Missing 'guide_id'"}
+        try:
+            guide_id = int(guide_id)
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "guide_id must be an integer"}
+        if guide_id not in self._guide_ids(img):
+            return {"status": "error", "message": f"Guide {guide_id} not found in image {img.get_id()}"}
+        try:
+            position = int(params.get("position"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        orientation = self._enum_name(img.get_guide_orientation(guide_id))
+        if not img.delete_guide(guide_id):
+            return {"status": "error", "message": f"Could not remove guide {guide_id}"}
+        if orientation == "HORIZONTAL":
+            new_id = img.add_hguide(position)
+        elif orientation == "VERTICAL":
+            new_id = img.add_vguide(position)
+        else:
+            return {"status": "error", "message": f"Unknown guide orientation {orientation}"}
+        if not new_id:
+            return {"status": "error", "message": "Could not add the moved guide"}
+        Gimp.displays_flush()
+        info = self._guide_info(img, new_id)
+        info["previous_id"] = guide_id
+        return {"status": "success", "result": info}
+
+    def _cmd_get_layer_mask(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        mask = layer.get_mask() if hasattr(layer, "get_mask") else None
+        if mask is None:
+            return {"status": "error", "message": f"Layer {layer.get_id()} has no mask"}
+        result = {
+            "layer_id": layer.get_id(),
+            "mask_id": mask.get_id(),
+            "width": mask.get_width(),
+            "height": mask.get_height(),
+            "visible": mask.get_visible(),
+            "edit_mask": layer.get_edit_mask(),
+            "show_mask": layer.get_show_mask(),
+        }
+        try:
+            pixbuf = mask.get_thumbnail(32, 32, Gimp.PixbufTransparency.KEEP_ALPHA)
+            if pixbuf is not None:
+                result["thumbnail"] = {
+                    "width": pixbuf.get_width(), "height": pixbuf.get_height(),
+                    "png_base64": base64.b64encode(self._pixbuf_png(pixbuf)).decode("ascii"),
+                }
+        except Exception:
+            pass
+        return {"status": "success", "result": result}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

@@ -2562,6 +2562,18 @@ def gimp_clear_metadata_tag(image_id: int, tag: str) -> str:
     """Remove a tag from the image metadata."""
     return execute_cmd("metadata_clear_tag", {"image_id": image_id, "tag": tag})
 
+@mcp.tool()
+def gimp_move_guide(image_id: int, guide_id: int, position: int) -> str:
+    """Move a guide by recreating it at a new position (GIMP has no move call)."""
+    return execute_cmd("move_guide", {"image_id": image_id, "guide_id": guide_id,
+                                      "position": position})
+
+
+@mcp.tool()
+def gimp_get_layer_mask(layer_id: int) -> str:
+    """Report a layer's mask id and geometry; feed the id to drawable tools."""
+    return execute_cmd("get_layer_mask", {"layer_id": layer_id})
+
 
 # Backward compatibility tool
 @mcp.tool()

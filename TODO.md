@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **250 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **252 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -74,6 +74,7 @@ text_set_advanced, channel_info, set_channel_color_tag, set_layer_color_tag,
 set_layer_mode, pick_color,
 context_save, context_restore, selected_items_get, selected_items_set,
 metadata_get, metadata_save, metadata_load, metadata_set_tag, metadata_clear_tag,
+move_guide, get_layer_mask,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -245,9 +246,9 @@ first-class tools.
 - [x] Add, delete, list, and find guides (`gimp_add_guide`, `gimp_delete_guide`, `gimp_list_guides`, `gimp_find_guide`)
 - [x] Grid get/set: style, spacing, offset, colors (`gimp_get_grid`, `gimp_set_grid`)
 - [x] Add, delete, list, and get sample points (`gimp_add_sample_point`, `gimp_delete_sample_point`, `gimp_list_sample_points`, `gimp_get_sample_point`)
-- [ ] Move a guide in place (GIMP 3.2 only offers add/delete, so moving is delete + add)
-- [ ] Sample point colour (no getter exists in GIMP 3.2; `gimp-image-get-sample-point` is absent)
-- [ ] Grid style in the sample-point list and guide snapping preferences
+- [x] Move a guide in place (`gimp_move_guide`: reads orientation, deletes, re-adds at the new position)
+- [ ] Sample point colour (no getter exists in GIMP 3.2; `gimp-image-get-sample-point` is absent) and snapping preferences (no snap API at all)
+- [ ] Grid style in the sample-point list (snapping has no API in 3.2)
 
 ### 11. Parasites, metadata, and color management
 
@@ -273,7 +274,7 @@ first-class tools.
 - [x] Link layer file/MIME handling (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
 - [x] Floating selection workflows (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`; paste promotes or anchors)
 - [x] Non-destructive filter stack management (add/bypass/edit/merge without baking)
-- [ ] Layer masks as editable channels
+- [x] Layer masks as editable drawables (`gimp_get_layer_mask` returns the mask id, which the pixel/fill/filter tools accept); `gimp_set_mask_editing` redirects paint tools
 - [ ] Color-managed export and soft proofing
 - [ ] Multi-page/multi-layer document workflows
 
@@ -292,7 +293,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 575 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 583 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -371,13 +372,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.context_set_brush`/`_set_pattern`/`_set_gradient`/`_set_palette`/`_set_font` require resource objects, not names; `gimp_context_restore` resolves names through the same lookup as `gimp_set_resource`. Context save/restore is explicit (not automatic per tool) and a partial restore returns `status: error` with `applied` and `errors` in the result.
 - `Gimp.Metadata.save_to_file` needs an existing file and fails otherwise, so the tools write `Metadata.serialize()` XML directly and read it back with `Gimp.Metadata.deserialize`; deserialize silently accepts non-XML, so the loader requires a `<metadata>` element. Metadata tags read through `get_tag_string`/`has_tag` (GExiv2 semantics).
 - Metadata tags are edited with GExiv2 `set_tag_string`/`set_tag_long`/`clear_tag` on the image's `Gimp.Metadata`, then re-applied with `set_metadata`. The format exporters default to `include-exif`/`include-xmp`/`include-iptc` **False**, so preserving tags requires those export options.
+- Guides have no in-place move: `gimp_move_guide` reads `get_guide_orientation`, deletes the guide, and re-adds it at the new position, so the id changes. GIMP 3.2 has no snapping API at all (no GI or PDB snap procedures). `gimp_get_layer_mask` returns the mask id, which behaves as a drawable for pixel/fill/filter tools.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, and metadata IO/editing are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, and mask access are done).
 
 ## PDB coverage appendix
 

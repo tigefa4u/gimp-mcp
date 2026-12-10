@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-250 first-class MCP tools. Every tool returns a JSON object; errors
+252 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -89,6 +89,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_image_resolution`](#gimp-get-image-resolution)
 - [`gimp_get_image_thumbnail`](#gimp-get-image-thumbnail)
 - [`gimp_get_layer_bounds`](#gimp-get-layer-bounds)
+- [`gimp_get_layer_mask`](#gimp-get-layer-mask)
 - [`gimp_get_layer_thumbnail`](#gimp-get-layer-thumbnail)
 - [`gimp_get_metadata`](#gimp-get-metadata)
 - [`gimp_get_palette`](#gimp-get-palette)
@@ -142,6 +143,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_message`](#gimp-message)
 - [`gimp_message_handler`](#gimp-message-handler)
 - [`gimp_modify_selection`](#gimp-modify-selection)
+- [`gimp_move_guide`](#gimp-move-guide)
 - [`gimp_new_channel_from_component`](#gimp-new-channel-from-component)
 - [`gimp_offset_layer`](#gimp-offset-layer)
 - [`gimp_open_file`](#gimp-open-file)
@@ -991,6 +993,14 @@ gimp_get_layer_bounds(layer_id: int)
 
 Report a layer's size, offsets, and content bounds.
 
+## gimp_get_layer_mask
+
+```python
+gimp_get_layer_mask(layer_id: int)
+```
+
+Report a layer's mask id and geometry; feed the id to drawable tools.
+
 ## gimp_get_layer_thumbnail
 
 ```python
@@ -1437,6 +1447,14 @@ gimp_modify_selection(image_id: int, operation: str = 'GROW', amount: float = 1.
 
 Grow, shrink, border, or feather the current selection.
 operation: GROW, SHRINK, BORDER (whole pixels), or FEATHER (soft pixels).
+
+## gimp_move_guide
+
+```python
+gimp_move_guide(image_id: int, guide_id: int, position: int)
+```
+
+Move a guide by recreating it at a new position (GIMP has no move call).
 
 ## gimp_new_channel_from_component
 

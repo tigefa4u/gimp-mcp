@@ -353,6 +353,8 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_load_metadata` | Apply metadata XML from a file |
 | `gimp_set_metadata_tag` | Set an EXIF/IPTC/XMP tag (string or long) |
 | `gimp_clear_metadata_tag` | Remove a metadata tag |
+| `gimp_move_guide` | Move a guide by recreating it at a new position |
+| `gimp_get_layer_mask` | Report a layer's mask id and geometry for drawable edits |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

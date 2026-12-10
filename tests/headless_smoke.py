@@ -2129,6 +2129,42 @@ def test_metadata_editing(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_guide_move_and_mask_access(bridge):
+    section("guide move and layer mask access")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        added = bridge.ok("guide_add", image_id=image_id, orientation="HORIZONTAL", position=10)
+        moved = bridge.ok("move_guide", image_id=image_id, guide_id=added["guide_id"],
+                          position=25)
+        check("guide moved", moved["orientation"] == "HORIZONTAL" and moved["position"] == 25
+              and moved["guide_id"] != added["guide_id"], str(moved))
+        guides = bridge.ok("guide_list", image_id=image_id)
+        check("old guide replaced", len(guides) == 1 and guides[0]["guide_id"] == moved["guide_id"],
+              str(guides))
+        check("unknown guide refused", "not found" in bridge.err(
+            "move_guide", image_id=image_id, guide_id=999999, position=5))
+        vertical = bridge.ok("guide_add", image_id=image_id, orientation="VERTICAL", position=8)
+        moved_v = bridge.ok("move_guide", image_id=image_id, guide_id=vertical["guide_id"],
+                            position=12)
+        check("vertical guide moved", moved_v["orientation"] == "VERTICAL"
+              and moved_v["position"] == 12, str(moved_v))
+
+        mask_layer = bridge.ok("layer_add_mask", layer_id=layer_id, mask_type="WHITE")
+        check("mask added", mask_layer["mask_id"] > 0 and mask_layer["mask_type"] == "WHITE",
+              str(mask_layer))
+        mask = bridge.ok("get_layer_mask", layer_id=layer_id)
+        check("mask info", mask["layer_id"] == layer_id and mask["mask_id"] > 0
+              and mask["width"] == 40, str(mask))
+        check("mask thumbnail", mask.get("thumbnail", {}).get("png_base64", "")[:4] == "iVBO",
+              str(mask.get("thumbnail", {}).get("width")))
+        plain = bridge.ok("layer_new", image_id=image_id, name="no-mask", width=10, height=10)
+        check("no mask refused", "has no mask" in bridge.err(
+            "get_layer_mask", layer_id=plain["layer_id"]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2207,6 +2243,7 @@ def main():
         test_context_save_restore_and_selected_items(bridge)
         test_metadata_io(bridge, workdir)
         test_metadata_editing(bridge, workdir)
+        test_guide_move_and_mask_access(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

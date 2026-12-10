@@ -205,6 +205,10 @@ class MCPServer:
             "buffer_list": self._cmd_buffer_list,
             "buffer_rename": self._cmd_buffer_rename,
             "buffer_delete": self._cmd_buffer_delete,
+            "parasite_set": self._cmd_parasite_set,
+            "parasite_get": self._cmd_parasite_get,
+            "parasite_list": self._cmd_parasite_list,
+            "parasite_delete": self._cmd_parasite_delete,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -3554,6 +3558,129 @@ class MCPServer:
             return {"status": "error", "message": f"Unknown buffer: {name}"}
         deleted = Gimp.buffer_delete(str(name))
         return {"status": "success", "result": {"deleted": bool(deleted), "buffer": name}}
+
+    # Parasites -------------------------------------------------------------
+
+    def _parasite_target(self, params):
+        image_id = params.get("image_id")
+        item_id = params.get("layer_id")
+        if image_id is not None and item_id is not None:
+            return None, {"status": "error", "message": "Provide either image_id or layer_id, not both"}
+        if item_id is not None:
+            try:
+                item = Gimp.Item.get_by_id(int(item_id))
+            except (TypeError, ValueError):
+                return None, {"status": "error", "message": f"Invalid layer_id: {item_id!r}"}
+            if not item:
+                return None, {"status": "error", "message": f"Item {item_id} not found"}
+            return item, None
+        if image_id is None:
+            return None, {"status": "error", "message": "Provide image_id or layer_id"}
+        return self._resolve_image(params)
+
+    def _parasite_payload(self, params):
+        raw = b""
+        if params.get("data_base64"):
+            try:
+                raw = base64.b64decode(str(params["data_base64"]), validate=True)
+            except Exception as e:
+                raise ValueError(f"Invalid data_base64: {e}")
+        elif params.get("data") is not None:
+            data = params["data"]
+            if isinstance(data, str):
+                raw = data.encode("utf-8")
+            elif isinstance(data, list):
+                try:
+                    raw = bytes(int(v) & 0xFF for v in data)
+                except (TypeError, ValueError):
+                    raise ValueError("data list must contain integers")
+            else:
+                raise ValueError("data must be a string, an integer list, or use data_base64")
+        # GI marshals parasite data as signed bytes (-128..127).
+        return [b if b < 128 else b - 256 for b in raw], raw
+
+    def _parasite_info(self, parasite):
+        raw = bytes(v & 0xFF for v in (parasite.get_data() or []))
+        flags = int(parasite.get_flags())
+        info = {
+            "name": parasite.get_name(),
+            "flags": flags,
+            "persistent": bool(flags & int(Gimp.PARASITE_PERSISTENT)),
+            "undoable": bool(flags & int(Gimp.PARASITE_UNDOABLE)),
+            "size": len(raw),
+            "data": list(raw),
+            "data_base64": base64.b64encode(raw).decode("ascii"),
+        }
+        try:
+            info["data_text"] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            info["data_text"] = None
+        return info
+
+    def _cmd_parasite_set(self, params):
+        target, err = self._parasite_target(params)
+        if err:
+            return err
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        try:
+            payload, raw = self._parasite_payload(params)
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        flags = 0
+        if params.get("persistent", True):
+            flags |= int(Gimp.PARASITE_PERSISTENT)
+        if params.get("undoable", False):
+            flags |= int(Gimp.PARASITE_UNDOABLE)
+        parasite = Gimp.Parasite.new(str(name), flags, payload)
+        if not parasite:
+            return {"status": "error", "message": "Could not create the parasite"}
+        attached = target.attach_parasite(parasite)
+        stored = target.get_parasite(str(name))
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "attached": bool(attached),
+                "size": len(raw),
+                "parasite": self._parasite_info(stored) if stored else None,
+            },
+        }
+
+    def _cmd_parasite_get(self, params):
+        target, err = self._parasite_target(params)
+        if err:
+            return err
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        parasite = target.get_parasite(str(name))
+        if not parasite:
+            return {"status": "error", "message": f"Parasite {name} not found",
+                    "available": list(target.get_parasite_list() or [])}
+        return {"status": "success", "result": self._parasite_info(parasite)}
+
+    def _cmd_parasite_list(self, params):
+        target, err = self._parasite_target(params)
+        if err:
+            return err
+        names = list(target.get_parasite_list() or [])
+        return {"status": "success", "result": {"count": len(names), "parasites": names}}
+
+    def _cmd_parasite_delete(self, params):
+        target, err = self._parasite_target(params)
+        if err:
+            return err
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        if str(name) not in list(target.get_parasite_list() or []):
+            return {"status": "error", "message": f"Parasite {name} not found",
+                    "available": list(target.get_parasite_list() or [])}
+        detached = target.detach_parasite(str(name))
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"detached": bool(detached), "name": name}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

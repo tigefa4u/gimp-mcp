@@ -254,6 +254,10 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_group_expanded` | Collapse or expand a group in the layer list |
 | `gimp_merge_group` | Merge a group's children into one layer (keeps the image's other layers) |
 | `gimp_set_layer_locks` | Set alpha, content, position, or visibility locks on a layer |
+| `gimp_set_parasite` | Attach a parasite to an image or item (text, int list, or base64) |
+| `gimp_get_parasite` | Read a parasite's flags and data (bytes, base64, UTF-8 text) |
+| `gimp_list_parasites` | List parasites on an image or item |
+| `gimp_delete_parasite` | Detach a parasite |
 | `gimp_copy` | Copy a layer selection (or the whole visible image) to the clipboard |
 | `gimp_cut` | Cut the selection out of a layer into the clipboard |
 | `gimp_paste` | Paste the clipboard as a new layer, anchored by default |

@@ -12,6 +12,7 @@ need Pillow; without it they are skipped and reported as such.
 """
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -1174,6 +1175,66 @@ def test_clipboard_and_buffers(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_parasites(bridge):
+    section("parasites")
+    own = bridge.ok("image_new", width=30, height=20, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        text_parasite = bridge.ok("parasite_set", image_id=image_id, name="gimp-mcp-text",
+                                  data="hello-data")
+        check("text parasite attached", text_parasite["attached"] is True
+              and text_parasite["size"] == 10, str(text_parasite))
+        read = bridge.ok("parasite_get", image_id=image_id, name="gimp-mcp-text")
+        check("text parasite round-trips", read["data_text"] == "hello-data"
+              and read["persistent"] is True and read["undoable"] is False, str(read))
+        check("image parasite listed", "gimp-mcp-text" in bridge.ok(
+            "parasite_list", image_id=image_id)["parasites"])
+
+        binary = bridge.ok("parasite_set", image_id=image_id, name="gimp-mcp-bin",
+                           data_base64=base64.b64encode(bytes(range(256))).decode(),
+                           persistent=False, undoable=True)
+        check("binary parasite attached", binary["attached"] is True and binary["size"] == 256,
+              str(binary["size"]))
+        bin_read = bridge.ok("parasite_get", image_id=image_id, name="gimp-mcp-bin")
+        check("binary data exact", bin_read["data"] == list(range(256)), str(bin_read["size"]))
+        check("binary base64 exact",
+              bin_read["data_base64"] == base64.b64encode(bytes(range(256))).decode())
+        check("flags reported", bin_read["persistent"] is False and bin_read["undoable"] is True,
+              str((bin_read["persistent"], bin_read["undoable"])))
+        check("binary is not text", bin_read["data_text"] is None, str(bin_read["data_text"]))
+
+        bridge.ok("parasite_set", layer_id=layer_id, name="gimp-mcp-item", data="layer-data")
+        item_read = bridge.ok("parasite_get", layer_id=layer_id, name="gimp-mcp-item")
+        check("item parasite round-trips", item_read["data_text"] == "layer-data", str(item_read))
+        check("item parasites are separate", "gimp-mcp-text" not in bridge.ok(
+            "parasite_list", layer_id=layer_id)["parasites"])
+
+        check("missing parasite refused", "not found" in bridge.err(
+            "parasite_get", image_id=image_id, name="nope"))
+        check("both targets refused", "not both" in bridge.err(
+            "parasite_set", image_id=image_id, layer_id=layer_id, name="x", data="x"))
+        check("no target refused", "Provide image_id or layer_id" in bridge.err(
+            "parasite_list"))
+        check("bad base64 refused", "Invalid data_base64" in bridge.err(
+            "parasite_set", image_id=image_id, name="x", data_base64="!!!"))
+        check("signed bytes accepted", bridge.ok(
+            "parasite_set", image_id=image_id, name="gimp-mcp-signed", data=[-1, 0, 127])["size"] == 3)
+
+        deleted = bridge.ok("parasite_delete", image_id=image_id, name="gimp-mcp-text")
+        check("parasite detached", deleted["detached"] is True, str(deleted))
+        check("detached parasite gone", "gimp-mcp-text" not in bridge.ok(
+            "parasite_list", image_id=image_id)["parasites"])
+        check("delete validates presence", "not found" in bridge.err(
+            "parasite_delete", image_id=image_id, name="gimp-mcp-text"))
+    finally:
+        for name in ("gimp-mcp-bin", "gimp-mcp-signed"):
+            try:
+                bridge.ok("parasite_delete", image_id=image_id, name=name)
+            except Exception:
+                pass
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1233,6 +1294,7 @@ def main():
         test_palettes(bridge)
         test_groups_and_locks(bridge)
         test_clipboard_and_buffers(bridge)
+        test_parasites(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

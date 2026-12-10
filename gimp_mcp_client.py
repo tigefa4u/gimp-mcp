@@ -1893,6 +1893,48 @@ def gimp_delete_buffer(buffer_name: str) -> str:
     return execute_cmd("buffer_delete", {"buffer_name": buffer_name})
 
 
+def _parasite_params(name: str, image_id: Optional[int], layer_id: Optional[int]) -> dict:
+    params = {"name": name}
+    if image_id is not None:
+        params["image_id"] = image_id
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    return params
+
+
+@mcp.tool()
+def gimp_set_parasite(name: str, image_id: Optional[int] = None, layer_id: Optional[int] = None,
+                      data: Optional[str] = None, data_base64: Optional[str] = None,
+                      persistent: bool = True, undoable: bool = False) -> str:
+    """Attach a parasite to an image or item; data is text, an int list, or base64."""
+    params = _parasite_params(name, image_id, layer_id)
+    if data is not None:
+        params["data"] = data
+    if data_base64 is not None:
+        params["data_base64"] = data_base64
+    params["persistent"] = persistent
+    params["undoable"] = undoable
+    return execute_cmd("parasite_set", params)
+
+
+@mcp.tool()
+def gimp_get_parasite(name: str, image_id: Optional[int] = None, layer_id: Optional[int] = None) -> str:
+    """Read a parasite (data as byte list, base64, and UTF-8 text when valid)."""
+    return execute_cmd("parasite_get", _parasite_params(name, image_id, layer_id))
+
+
+@mcp.tool()
+def gimp_list_parasites(image_id: Optional[int] = None, layer_id: Optional[int] = None) -> str:
+    """List parasite names attached to an image or item."""
+    return execute_cmd("parasite_list", _parasite_params("", image_id, layer_id))
+
+
+@mcp.tool()
+def gimp_delete_parasite(name: str, image_id: Optional[int] = None, layer_id: Optional[int] = None) -> str:
+    """Detach a parasite from an image or item."""
+    return execute_cmd("parasite_delete", _parasite_params(name, image_id, layer_id))
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

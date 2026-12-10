@@ -7280,7 +7280,9 @@ class MCPServer:
             return str(val)
         elif type_name == "GimpImage":
             return Gimp.Image.get_by_id(int(val)) if isinstance(val, (int, str)) else val
-        elif type_name in ("GimpDrawable", "GimpLayer", "GimpChannel", "GimpItem"):
+        elif type_name in ("GimpDrawable", "GimpLayer", "GimpChannel", "GimpItem",
+                           "GimpPath", "GimpGroupLayer", "GimpLayerMask", "GimpTextLayer",
+                           "GimpLinkLayer", "GimpVectorLayer"):
             return Gimp.Item.get_by_id(int(val)) if isinstance(val, (int, str)) else val
         elif type_name == "GFile":
             return Gio.File.new_for_path(str(val))
@@ -7306,11 +7308,20 @@ class MCPServer:
             return list(val.get_rgba())
         if hasattr(val, "get_path"):
             return val.get_path()
+        if type(val).__name__ == "GBoxed" or type(val).__module__ == "gobject":
+            # Primitive PDB arrays (GimpDoubleArray/GimpInt32Array) come back as
+            # opaque boxed values with no GI decoder; point at the GI method.
+            return {
+                "type": type(val).__name__,
+                "undecodable": True,
+                "hint": "PDB primitive arrays cannot be decoded through GI; "
+                        "use the equivalent GI method via gimp_call_method",
+            }
         try:
             return str(val)
         except Exception:
-            # Some non-introspected boxed types (e.g. GimpCoreObjectArray)
-            # cannot even be represented; report the type instead of failing.
+            # Some non-introspected boxed types cannot even be represented;
+            # report the type instead of failing.
             return {"type": val.__class__.__name__}
 
     def _cmd_pdb_list(self, params):

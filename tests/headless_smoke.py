@@ -1075,6 +1075,23 @@ def test_escape_hatches(bridge, image_id):
     check("unknown method refused", "has no method" in bridge.err(
         "call_method", target="image", id=image_id, method="definitely_not_a_method"))
 
+    path = bridge.ok("path_create", image_id=image_id, name="escape-path")
+    bridge.ok("path_add_stroke", image_id=image_id, path_id=path["id"],
+              points=[[5, 5], [35, 5]], closed=False)
+    info = bridge.ok("path_info", image_id=image_id, path_id=path["id"])
+    stroke_id = info["strokes"][0]
+    boxed = bridge.ok("pdb_call", procedure="gimp-path-stroke-get-points",
+                      args={"path": path["id"], "stroke-id": stroke_id})
+    check("primitive PDB arrays are flagged, not dropped",
+          isinstance(boxed[1], dict) and boxed[1].get("undecodable") is True
+          and "call_method" in boxed[1].get("hint", ""), str(boxed[1]))
+    via_method = bridge.ok("call_method", target="path", id=path["id"],
+                           method="stroke_get_points", args=[stroke_id])
+    check("GI method decodes the stroke points",
+          isinstance(via_method, list) and any(
+              isinstance(part, list) and 5.0 in part for part in via_method),
+          str(via_method)[:120])
+
 
 def test_groups_and_locks(bridge):
     section("layer groups and locks")

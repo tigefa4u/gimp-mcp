@@ -11,7 +11,7 @@ in `gimp_mcp_server.py` (`PLUGIN_VERSION`) and `gimp_mcp_client.py`
 ## [0.5.0] - 2026-12-10
 
 First consolidated release of the GIMP 3.2 automation surface: **252 typed MCP
-tools** over GIMP 3.2.8, with a 588-check headless integration suite.
+tools** over GIMP 3.2.8, with a 590-check headless integration suite.
 
 ### Added
 
@@ -53,7 +53,8 @@ tools** over GIMP 3.2.8, with a 588-check headless integration suite.
   filter opacity/blend, paint tools for ink/mypaint/dodge/burn, sample-point
   colour, snapping preferences, or raw-image thumbnails: GIMP 3.2 exposes no API.
 - PDB array arguments cannot be constructed through GI; `gimp_call_method`
-  accepts plain lists instead.
+  accepts plain lists instead. Primitive PDB arrays returned by procedures are
+  opaque `GBoxed` values and are flagged as undecodable.
 - Interactive popups and GUI-only workflows are not scriptable; the suite runs
   headless so display behaviour is verified manually.
 

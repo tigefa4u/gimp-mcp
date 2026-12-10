@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **198 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **201 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -60,6 +60,7 @@ apply_filter, link_layer_new, link_layer_get, link_layer_set_file,
 floating_sel_get, floating_sel_anchor, floating_sel_remove,
 levels, curves, hue_saturation, color_balance, equalize, shadows_highlights,
 get_pixel, set_pixel, histogram,
+stroke_item, bucket_fill, gradient_fill,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -128,7 +129,7 @@ first-class tools.
 
 - [x] Fill with foreground/background/pattern/white/transparent and an explicit color (`gimp-drawable-edit-fill`)
 - [x] Stroke selection (`gimp-drawable-edit-stroke-selection`)
-- [ ] Stroke item, bucket fill, and gradient fill
+- [x] Stroke item, bucket fill, and gradient fill (`gimp_stroke_item`, `gimp_bucket_fill`, `gimp_gradient_fill`); bucket fill rejects a fully transparent seed
 - [x] Edit copy/cut/paste, paste as new image, named buffers (`gimp_copy`, `gimp_cut`, `gimp_paste`, `gimp_paste_as_new_image`, `gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`); paste creates a layer, so paste-as-new-layer and paste-as-new-image are covered
 - [x] Invert, brightness/contrast, colorize, desaturate, posterize, threshold
 - [x] Levels, curves, hue/saturation, colour balance, equalize, shadows/highlights (`gimp_levels`, `gimp_curves`, `gimp_hue_saturation`, `gimp_color_balance`, `gimp_equalize`, `gimp_shadows_highlights`)
@@ -278,7 +279,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 405 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 419 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -342,13 +343,15 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.LinkLayer.new(image, file)` takes only the file (the layer name comes from the basename), and `set_file()` returns True even for a missing path, so the tools check existence first; `get_mime_type()` is None for files GIMP does not recognise as images.
 - `Gimp.floating_sel_anchor()` merges the floating layer into the drawable it is attached to (the floating layer disappears), while `Gimp.floating_sel_to_layer()` promotes it to a normal layer (what `gimp_paste` uses); `floating_sel_remove()` discards it.
 - `gimp-drawable-curves` does not exist in 3.2; the PDB spline procedure takes a `GimpDoubleArray` (unconstructable), so curves go through the GI methods `Drawable.curves_spline(channel, points)` and `curves_explicit(channel, 256 values)`. Histogram statistics (mean/median/…) are in the channel's 0-255 range, not 0-1.
+- `Drawable.edit_bucket_fill()` returns True but does **not** fill a fully transparent layer (a zero-alpha seed region is treated as empty); the tool rejects a transparent seed instead of reporting a silent success. It fills opaque content normally.
+- `Drawable.edit_stroke_item(item)` strokes with the context paint method and brush size; a soft brush leaves a gradient edge, so assert channel dominance rather than an exact colour. Gradient fill writes alpha 1 even on transparent layers.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: vector layers, painting tools, popups/UI helpers, batch/help procedures (link layers, floating selections, colour adjustments and pixels are done).
+3. **P2**: vector layers, paint tools (brush/pencil/eraser/…), popups/UI helpers, batch/help procedures (link layers, floating selections, colour adjustments, pixels, and paint fills are done).
 
 ## PDB coverage appendix
 

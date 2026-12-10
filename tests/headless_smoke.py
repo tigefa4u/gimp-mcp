@@ -1477,6 +1477,62 @@ def test_color_adjustments_and_pixels(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_paint_fills(bridge):
+    section("paint fills")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    top = None
+    try:
+        bridge.ok("set_colors", foreground="#FF0000", background="#0000FF")
+        filled = bridge.ok("bucket_fill", layer_id=layer_id, x=5, y=5)
+        check("bucket fill applied", filled["applied"] is True and filled["fill_type"] == "FOREGROUND",
+              str(filled))
+        seed = bridge.ok("get_pixel", layer_id=layer_id, x=5, y=5)["color"]
+        check("bucket fill painted foreground", seed[0] > 0.99 and seed[1] < 0.01, str(seed))
+        bridge.ok("bucket_fill", layer_id=layer_id, fill_type="WHITE", x=30, y=20)
+        far = bridge.ok("get_pixel", layer_id=layer_id, x=30, y=20)["color"]
+        check("bucket fill white", min(far[:3]) > 0.99, str(far))
+        check("fill type validated", "Unknown fill type" in bridge.err(
+            "bucket_fill", layer_id=layer_id, fill_type="BOGUS"))
+        check("seed bounds validated", "outside the drawable" in bridge.err(
+            "bucket_fill", layer_id=layer_id, x=500, y=5))
+
+        top = bridge.ok("layer_new", image_id=image_id, name="transparent",
+                        width=40, height=30)["layer_id"]
+        check("transparent seed refused", "Seed pixel is transparent" in bridge.err(
+            "bucket_fill", layer_id=top, x=5, y=5))
+
+        gradient = bridge.ok("gradient_fill", layer_id=layer_id)
+        check("gradient fill applied", gradient["applied"] is True and gradient["x2"] == 40.0,
+              str(gradient))
+        start = bridge.ok("get_pixel", layer_id=layer_id, x=1, y=1)["color"]
+        end = bridge.ok("get_pixel", layer_id=layer_id, x=38, y=28)["color"]
+        check("gradient runs foreground to background", start[0] > start[2] and end[2] > end[0],
+              str((start, end)))
+        check("gradient type validated", "Unknown gradient type" in bridge.err(
+            "gradient_fill", layer_id=layer_id, gradient_type="BOGUS"))
+        check("gradient endpoints validated", "Provide all of x1, y1, x2, y2" in bridge.err(
+            "gradient_fill", layer_id=layer_id, x1=0, y1=0))
+        check("gradient endpoints must differ", "endpoints must differ" in bridge.err(
+            "gradient_fill", layer_id=layer_id, x1=5, y1=5, x2=5, y2=5))
+
+        bridge.ok("bucket_fill", layer_id=layer_id, fill_type="WHITE", x=10, y=10)
+        bridge.ok("set_colors", foreground="#00FF00")
+        bridge.ok("set_brush_options", size=2, hardness=1.0)
+        path = bridge.ok("path_create", image_id=image_id, name="smoke-stroke")
+        bridge.ok("path_add_stroke", image_id=image_id, path_id=path["id"],
+                  points=[[5, 5], [35, 5], [35, 25], [5, 25]], closed=True)
+        stroked = bridge.ok("stroke_item", layer_id=layer_id, item_id=path["id"])
+        check("stroke item applied", stroked["applied"] is True and stroked["item_id"] == path["id"],
+              str(stroked))
+        edge = bridge.ok("get_pixel", layer_id=layer_id, x=20, y=5)["color"]
+        check("stroke painted the path edge", edge[1] > edge[0] and edge[1] > edge[2], str(edge))
+        check("stroke item validates the item", "not found" in bridge.err(
+            "stroke_item", layer_id=layer_id, item_id=999999))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1541,6 +1597,7 @@ def main():
         test_export_selection_and_mime(bridge, workdir)
         test_link_layers_and_floating(bridge, workdir)
         test_color_adjustments_and_pixels(bridge)
+        test_paint_fills(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

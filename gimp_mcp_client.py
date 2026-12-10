@@ -2131,6 +2131,39 @@ def gimp_histogram(layer_id: int, channel: str = "VALUE", start: float = 0.0,
     return execute_cmd("histogram", {"layer_id": layer_id, "channel": channel,
                                      "start": start, "end": end})
 
+@mcp.tool()
+def gimp_stroke_item(layer_id: int, item_id: int) -> str:
+    """Stroke an item's outline (e.g. a path) onto a layer with the current brush."""
+    return execute_cmd("stroke_item", {"layer_id": layer_id, "item_id": item_id})
+
+
+@mcp.tool()
+def gimp_bucket_fill(layer_id: int, fill_type: str = "FOREGROUND",
+                     x: Optional[float] = None, y: Optional[float] = None) -> str:
+    """Seed-fill a contiguous region (defaults to the layer centre)."""
+    params = {"layer_id": layer_id, "fill_type": fill_type}
+    if x is not None:
+        params["x"] = x
+    if y is not None:
+        params["y"] = y
+    return execute_cmd("bucket_fill", params)
+
+
+@mcp.tool()
+def gimp_gradient_fill(layer_id: int, gradient_type: str = "LINEAR", offset: float = 0.0,
+                       x1: Optional[float] = None, y1: Optional[float] = None,
+                       x2: Optional[float] = None, y2: Optional[float] = None,
+                       supersample: bool = False, max_depth: int = 3,
+                       threshold: float = 0.2, dither: bool = True) -> str:
+    """Fill a layer with a gradient (defaults to the full diagonal)."""
+    params = {"layer_id": layer_id, "gradient_type": gradient_type, "offset": offset,
+              "supersample": supersample, "max_depth": max_depth,
+              "threshold": threshold, "dither": dither}
+    for key, value in (("x1", x1), ("y1", y1), ("x2", x2), ("y2", y2)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("gradient_fill", params)
+
 
 # Backward compatibility tool
 @mcp.tool()

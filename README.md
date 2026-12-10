@@ -297,6 +297,9 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_get_pixel` | Read one pixel as linear RGBA floats |
 | `gimp_set_pixel` | Write one pixel |
 | `gimp_histogram` | Histogram statistics for a channel |
+| `gimp_stroke_item` | Stroke an item's outline (e.g. a path) onto a layer |
+| `gimp_bucket_fill` | Seed-fill a contiguous region with a fill type |
+| `gimp_gradient_fill` | Fill a layer with a gradient |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

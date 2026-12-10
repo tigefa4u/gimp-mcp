@@ -232,6 +232,9 @@ class MCPServer:
             "get_pixel": self._cmd_get_pixel,
             "set_pixel": self._cmd_set_pixel,
             "histogram": self._cmd_histogram,
+            "stroke_item": self._cmd_stroke_item,
+            "bucket_fill": self._cmd_bucket_fill,
+            "gradient_fill": self._cmd_gradient_fill,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -4267,6 +4270,127 @@ class MCPServer:
         }
 
     # Colour adjustments end -------------------------------------------------
+
+    # Paint fills ------------------------------------------------------------
+
+    def _fill_type(self, value, default="FOREGROUND"):
+        name = str(value if value is not None else default).upper().replace("-", "_")
+        try:
+            return getattr(Gimp.FillType, name)
+        except AttributeError:
+            types = ", ".join(n for n in dir(Gimp.FillType) if n.isupper())
+            raise ValueError(f"Unknown fill type {value!r} (use {types})")
+
+    def _gradient_type(self, value, default="LINEAR"):
+        name = str(value if value is not None else default).upper().replace("-", "_")
+        try:
+            return getattr(Gimp.GradientType, name)
+        except AttributeError:
+            types = ", ".join(n for n in dir(Gimp.GradientType) if n.isupper())
+            raise ValueError(f"Unknown gradient type {value!r} (use {types})")
+
+    def _cmd_stroke_item(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        item, err = self._layer_by_id(params.get("item_id") if params.get("item_id") is not None
+                                      else params.get("path_id"))
+        if err:
+            return err
+        try:
+            ok = drawable.edit_stroke_item(item)
+        except Exception as e:
+            return {"status": "error", "message": f"stroke_item failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"applied": bool(ok), "layer_id": drawable.get_id(),
+                       "item_id": item.get_id()},
+        }
+
+    def _cmd_bucket_fill(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            fill_type = self._fill_type(params.get("fill_type"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        try:
+            x = float(params.get("x", drawable.get_width() / 2.0))
+            y = float(params.get("y", drawable.get_height() / 2.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be numbers"}
+        if not 0.0 <= x < drawable.get_width() or not 0.0 <= y < drawable.get_height():
+            return {"status": "error",
+                    "message": f"({x}, {y}) is outside the drawable "
+                               f"({drawable.get_width()}x{drawable.get_height()})"}
+        if drawable.has_alpha():
+            try:
+                seed = drawable.get_pixel(int(x), int(y)).get_rgba()
+                if seed.alpha < 0.001:
+                    return {"status": "error",
+                            "message": "Seed pixel is transparent; GIMP's bucket fill does not fill "
+                                       "fully transparent regions. Fill an opaque layer or select content first."}
+            except Exception:
+                pass
+        try:
+            ok = drawable.edit_bucket_fill(fill_type, x, y)
+        except Exception as e:
+            return {"status": "error", "message": f"bucket_fill failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"applied": bool(ok), "layer_id": drawable.get_id(),
+                       "x": x, "y": y, "fill_type": getattr(fill_type, "name", str(fill_type))},
+        }
+
+    def _cmd_gradient_fill(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            gradient_type = self._gradient_type(params.get("gradient_type"))
+            offset = float(params.get("offset", 0.0))
+            max_depth = int(params.get("max_depth", 3))
+            threshold = float(params.get("threshold", 0.2))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not 0.0 <= offset <= 1.0:
+            return {"status": "error", "message": "offset must be between 0.0 and 1.0"}
+        if max_depth < 1:
+            return {"status": "error", "message": "max_depth must be at least 1"}
+        if not 0.0 <= threshold <= 1.0:
+            return {"status": "error", "message": "threshold must be between 0.0 and 1.0"}
+        coords = [params.get(key) for key in ("x1", "y1", "x2", "y2")]
+        if any(value is not None for value in coords):
+            if any(value is None for value in coords):
+                return {"status": "error", "message": "Provide all of x1, y1, x2, y2 or none"}
+            try:
+                x1, y1, x2, y2 = (float(value) for value in coords)
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "x1, y1, x2, y2 must be numbers"}
+            if (x1, y1) == (x2, y2):
+                return {"status": "error", "message": "The gradient endpoints must differ"}
+        else:
+            x1, y1 = 0.0, 0.0
+            x2, y2 = float(drawable.get_width()), float(drawable.get_height())
+        try:
+            ok = drawable.edit_gradient_fill(
+                gradient_type, offset,
+                bool(params.get("supersample", False)), max_depth, threshold,
+                bool(params.get("dither", True)), x1, y1, x2, y2)
+        except Exception as e:
+            return {"status": "error", "message": f"gradient_fill failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "applied": bool(ok), "layer_id": drawable.get_id(),
+                "gradient_type": getattr(gradient_type, "name", str(gradient_type)),
+                "x1": x1, "y1": y1, "x2": x2, "y2": y2, "offset": offset,
+            },
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

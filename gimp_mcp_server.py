@@ -273,6 +273,8 @@ class MCPServer:
             "channel_info": self._cmd_channel_info,
             "set_channel_color_tag": self._cmd_set_channel_color_tag,
             "set_layer_color_tag": self._cmd_set_layer_color_tag,
+            "set_layer_mode": self._cmd_set_layer_mode,
+            "pick_color": self._cmd_pick_color,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -481,6 +483,7 @@ class MCPServer:
                 "layers": layers,
                 "channels": channels,
                 "paths": paths,
+                "default_new_layer_mode": self._enum_name(img.get_default_new_layer_mode()),
             }
         }
 
@@ -550,6 +553,15 @@ class MCPServer:
             info["color_tag"] = self._enum_name(layer.get_color_tag())
         except Exception:
             pass
+        for key, getter in (("mode", "get_mode"), ("composite_mode", "get_composite_mode"),
+                            ("composite_space", "get_composite_space"),
+                            ("blend_space", "get_blend_space")):
+            method = getattr(layer, getter, None)
+            if method is not None:
+                try:
+                    info[key] = self._enum_name(method())
+                except Exception:
+                    pass
         parent = layer.get_parent() if hasattr(layer, "get_parent") else None
         info["parent_id"] = parent.get_id() if parent is not None else None
         if self._is_group(layer):
@@ -5404,6 +5416,85 @@ class MCPServer:
         if not layer.set_color_tag(tag):
             return {"status": "error", "message": "Could not set the layer color tag"}
         return {"status": "success", "result": {"layer_id": layer.get_id(), "color_tag": tag.name}}
+
+    # Layer modes and colour picking -----------------------------------------
+
+    def _cmd_set_layer_mode(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("mode") is not None:
+                mode = self._context_enum(params["mode"], Gimp.LayerMode, "blend mode")
+                if not layer.set_mode(mode):
+                    return {"status": "error", "message": "Could not set the blend mode"}
+                changed["mode"] = mode.name
+            if params.get("composite_mode") is not None:
+                composite = self._context_enum(params["composite_mode"],
+                                               Gimp.LayerCompositeMode, "composite mode")
+                if not layer.set_composite_mode(composite):
+                    return {"status": "error", "message": "Could not set the composite mode"}
+                changed["composite_mode"] = composite.name
+            if params.get("composite_space") is not None:
+                space = self._context_enum(params["composite_space"],
+                                           Gimp.LayerColorSpace, "composite color space")
+                if not layer.set_composite_space(space):
+                    return {"status": "error", "message": "Could not set the composite color space"}
+                changed["composite_space"] = space.name
+            if params.get("blend_space") is not None:
+                space = self._context_enum(params["blend_space"],
+                                           Gimp.LayerColorSpace, "blend color space")
+                if not layer.set_blend_space(space):
+                    return {"status": "error", "message": "Could not set the blend color space"}
+                changed["blend_space"] = space.name
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error",
+                    "message": "Provide mode, composite_mode, composite_space, and/or blend_space"}
+        Gimp.displays_flush()
+        result = self._layer_info(layer)
+        result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    def _cmd_pick_color(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            x = float(params.get("x"))
+            y = float(params.get("y"))
+            radius = float(params.get("average_radius", 0.0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x, y, and average_radius must be numbers"}
+        if not 0.0 <= x < img.get_width() or not 0.0 <= y < img.get_height():
+            return {"status": "error",
+                    "message": f"({x}, {y}) is outside the image ({img.get_width()}x{img.get_height()})"}
+        if radius < 0.0:
+            return {"status": "error", "message": "average_radius must not be negative"}
+        if params.get("layer_id") is not None:
+            drawable, err = self._drawable_from(params)
+            if err:
+                return err
+            drawables = [drawable]
+        else:
+            drawables = list(img.get_selected_layers()) or list(img.get_layers()[:1])
+            if not drawables:
+                return {"status": "error", "message": "Image has no layers to sample from"}
+        try:
+            ok, color = img.pick_color(
+                drawables, x, y, bool(params.get("sample_merged", True)),
+                bool(params.get("sample_average", False)), radius)
+        except Exception as e:
+            return {"status": "error", "message": f"pick_color failed: {e}"}
+        if not ok:
+            return {"status": "error", "message": "Could not pick a color at that position"}
+        return {
+            "status": "success",
+            "result": {"x": x, "y": y, "color": self._serialize_val(color),
+                       "sample_merged": bool(params.get("sample_merged", True))},
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

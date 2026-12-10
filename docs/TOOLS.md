@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-239 first-class MCP tools. Every tool returns a JSON object; errors
+241 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -146,6 +146,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_paste_from_buffer`](#gimp-paste-from-buffer)
 - [`gimp_path_from_text_layer`](#gimp-path-from-text-layer)
 - [`gimp_path_to_selection`](#gimp-path-to-selection)
+- [`gimp_pick_color`](#gimp-pick-color)
 - [`gimp_posterize`](#gimp-posterize)
 - [`gimp_present_display`](#gimp-present-display)
 - [`gimp_progress`](#gimp-progress)
@@ -207,6 +208,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_interpolation`](#gimp-set-interpolation)
 - [`gimp_set_layer_color_tag`](#gimp-set-layer-color-tag)
 - [`gimp_set_layer_locks`](#gimp-set-layer-locks)
+- [`gimp_set_layer_mode`](#gimp-set-layer-mode)
 - [`gimp_set_layer_name`](#gimp-set-layer-name)
 - [`gimp_set_layer_opacity`](#gimp-set-layer-opacity)
 - [`gimp_set_layer_visibility`](#gimp-set-layer-visibility)
@@ -1468,6 +1470,14 @@ gimp_path_to_selection(image_id: int, path_id: int, operation: str = 'REPLACE')
 
 Convert a path into the image selection (REPLACE/ADD/SUBTRACT/INTERSECT).
 
+## gimp_pick_color
+
+```python
+gimp_pick_color(image_id: int, x: float, y: float, layer_id: Optional[int] = None, sample_merged: bool = True, sample_average: bool = False, average_radius: float = 0.0)
+```
+
+Sample a colour at a pixel position (optionally averaged or merged).
+
 ## gimp_posterize
 
 ```python
@@ -2037,6 +2047,14 @@ gimp_set_layer_locks(layer_id: int, lock_alpha: Optional[bool] = None, lock_cont
 ```
 
 Set a layer's locks: alpha, content, position, visibility.
+
+## gimp_set_layer_mode
+
+```python
+gimp_set_layer_mode(layer_id: int, mode: Optional[str] = None, composite_mode: Optional[str] = None, composite_space: Optional[str] = None, blend_space: Optional[str] = None)
+```
+
+Set a layer's blend mode, composite mode, or composite/blend colour space.
 
 ## gimp_set_layer_name
 

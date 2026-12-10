@@ -342,6 +342,8 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_get_channel_info` | Channel attributes (tag, tattoo, type) plus a PNG thumbnail |
 | `gimp_set_channel_color_tag` | Set a channel's colour tag |
 | `gimp_set_layer_color_tag` | Set a layer's colour tag |
+| `gimp_set_layer_mode` | Set blend mode, composite mode, and composite/blend colour space |
+| `gimp_pick_color` | Sample a colour from the image |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

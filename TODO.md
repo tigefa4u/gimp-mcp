@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **239 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **241 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -71,6 +71,7 @@ paint_method, line_dash, transform_options, dynamics,
 transform_shear, transform_matrix, transform_2d, transform_perspective, set_tattoo,
 selection_sharpen, selection_flood, set_dither_matrix,
 text_set_advanced, channel_info, set_channel_color_tag, set_layer_color_tag,
+set_layer_mode, pick_color,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -105,7 +106,7 @@ first-class tools.
 - [ ] Redo — GIMP 3 has no undo/redo PDB procedure
 - [x] Selected layers getters/setters (`gimp_get_selected_layers`, `gimp_set_selected_layers`)
 - [ ] Selected drawables/channels/paths getters/setters
-- [ ] Default new-layer mode/name; image color picker
+- [x] Image colour picker (`gimp_pick_color`) and the default new-layer mode reported by `gimp_get_image`; the default layer *name* has no API and the mode is read-only
 - [x] Item ordering (`raise`, `lower`, `reorder-item`, position lookup)
 - [x] Import/export paths from file (`gimp_import_paths`, `gimp_export_path`)
 
@@ -124,7 +125,7 @@ first-class tools.
 - [x] Merge down (merge a layer into the one below)
 - [x] Merge group (`gimp_merge_group`; the image's other layers are kept)
 - [x] Set layer name
-- [x] Layer colour tag and tattoo (`gimp_set_layer_color_tag`, `gimp_set_tattoo`); composite mode/space and blend space are still not exposed
+- [x] Layer colour tag, tattoo, blend mode, composite mode, and composite/blend colour space (`gimp_set_layer_color_tag`, `gimp_set_tattoo`, `gimp_set_layer_mode`)
 - [x] Locks: alpha, content, position, visibility (`gimp_set_layer_locks`; reported per layer in `layer_info`)
 - [x] Add/remove alpha channel (`gimp_add_alpha`, `gimp_remove_alpha`)
 - [x] Link layers (GIMP 3.2): create, set/get file, MIME type (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
@@ -132,7 +133,7 @@ first-class tools.
 - [x] Floating selection: get, anchor, remove (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`); promote-to-layer already happens in `gimp_paste`, and `Gimp.floating_sel_attach` is not exposed as a separate tool
 - [x] Align a layer to the canvas (`gimp_align_layer`: left/center/right, top/middle/bottom); crop-layer-to-selection has no API in 3.2 (`Drawable` has no crop and `Layer.resize` only reshapes the box)
 - [x] Layer thumbnail and bounds (`gimp_get_layer_thumbnail`, `gimp_get_layer_bounds`)
-- [ ] Layer filters: list/get/remove/merge, visibility, opacity, operation details
+- [x] Layer filters via the generic filter tools (`gimp_list_filters`/`gimp_remove_filter`/`gimp_merge_filters` take any layer; opacity stays read-only)
 - [ ] Item visibility/name/parent/children/lock/parasite helpers (parent, children, locks are in `layer_info`; parasites have their own tools)
 
 ### 3. Drawables and painting
@@ -289,7 +290,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 535 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 544 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -364,13 +365,14 @@ These are not GIMP features, but they block reliable coverage.
 - Item transforms are GI methods with fixed signatures: `transform_shear(OrientationType, magnitude)`, `transform_matrix(9 coeffs)`, `transform_2d(source_x, source_y, scale_x, scale_y, angle, dest_x, dest_y)`, `transform_perspective(x0,y0,…,x3,y3)`. They return the transformed item (the same layer id in practice) and must be refused while a selection is active, or GIMP turns the selection into a floating selection. `set_tattoo` takes a positive int; tattoos are permanent per item.
 - `gimp-image-convert-set-dither-matrix` has no image argument: it sets a plug-in-process-wide matrix used by later indexed conversions. The matrix travels as `GBytes` (built with `GLib.Bytes.new`), values must be 1-255, and a 0x0 size with no matrix resets the default. Selection sharpen/flood need a non-empty selection.
 - Text has a hint style (`Gimp.TextHintStyle`: FULL/MEDIUM/SLIGHT/NONE) and outline dash offset/direction, but no box mode and no outline dash pattern. `Gimp.Channel.type()` returns the channel's `Gimp.ImageType` (e.g. `GRAY_IMAGE`), not a channel role; channel/layer colour tags use `Gimp.ColorTag` (NONE/RED/ORANGE/YELLOW/GREEN/BLUE/VIOLET/GRAY/BROWN).
+- Layer modes are GI setters: `set_mode(Gimp.LayerMode)`, `set_composite_mode(Gimp.LayerCompositeMode)`, `set_composite_space`/`set_blend_space(Gimp.LayerColorSpace)`. `gimp-image-pick-color` takes an unconstructable drawables array, but `Image.pick_color([drawable], x, y, merged, average, radius)` accepts a plain list and returns `(ok, GeglColor)`. The default new-layer mode has a getter only.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, and text extras are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, and layer modes are done).
 
 ## PDB coverage appendix
 

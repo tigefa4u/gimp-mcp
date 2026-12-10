@@ -2474,6 +2474,31 @@ def gimp_set_layer_color_tag(layer_id: int, tag: str) -> str:
     """Set a layer's colour tag."""
     return execute_cmd("set_layer_color_tag", {"layer_id": layer_id, "tag": tag})
 
+@mcp.tool()
+def gimp_set_layer_mode(layer_id: int, mode: Optional[str] = None,
+                        composite_mode: Optional[str] = None,
+                        composite_space: Optional[str] = None,
+                        blend_space: Optional[str] = None) -> str:
+    """Set a layer's blend mode, composite mode, or composite/blend colour space."""
+    params = {"layer_id": layer_id}
+    for key, value in (("mode", mode), ("composite_mode", composite_mode),
+                       ("composite_space", composite_space), ("blend_space", blend_space)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("set_layer_mode", params)
+
+
+@mcp.tool()
+def gimp_pick_color(image_id: int, x: float, y: float, layer_id: Optional[int] = None,
+                    sample_merged: bool = True, sample_average: bool = False,
+                    average_radius: float = 0.0) -> str:
+    """Sample a colour at a pixel position (optionally averaged or merged)."""
+    params = {"image_id": image_id, "x": x, "y": y, "sample_merged": sample_merged,
+              "sample_average": sample_average, "average_radius": average_radius}
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    return execute_cmd("pick_color", params)
+
 
 # Backward compatibility tool
 @mcp.tool()

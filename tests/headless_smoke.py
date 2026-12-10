@@ -1940,6 +1940,46 @@ def test_text_advanced_and_channel_attrs(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_layer_modes_and_pick_color(bridge):
+    section("layer modes and colour picking")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        merged = bridge.ok("set_layer_mode", layer_id=layer_id, mode="MULTIPLY",
+                           composite_mode="UNION", composite_space="RGB_LINEAR",
+                           blend_space="RGB_PERCEPTUAL")
+        check("layer modes set", merged["mode"] == "MULTIPLY"
+              and merged["composite_mode"] == "UNION"
+              and merged["composite_space"] == "RGB_LINEAR"
+              and merged["blend_space"] == "RGB_PERCEPTUAL", str(merged.get("changed")))
+        listed = [layer for layer in bridge.ok("layer_list", image_id=image_id)
+                  if layer["id"] == layer_id][0]
+        check("layer modes in layer info", listed["mode"] == "MULTIPLY"
+              and listed["blend_space"] == "RGB_PERCEPTUAL", str(listed.get("mode")))
+        check("blend mode validated", "Unknown blend mode" in bridge.err(
+            "set_layer_mode", layer_id=layer_id, mode="BOGUS"))
+        check("empty mode request refused", "Provide mode" in bridge.err(
+            "set_layer_mode", layer_id=layer_id))
+
+        info = bridge.ok("image_get", image_id=image_id)
+        check("default new layer mode reported", info["default_new_layer_mode"] == "NORMAL",
+              str(info.get("default_new_layer_mode")))
+
+        bridge.ok("set_pixel", layer_id=layer_id, x=5, y=5, color="#FF0000")
+        picked = bridge.ok("pick_color", image_id=image_id, x=5.0, y=5.0)
+        check("pick colour at pixel", picked["color"][0] > 0.99 and picked["color"][1] < 0.01,
+              str([round(v, 3) for v in picked["color"]]))
+        white = bridge.ok("pick_color", image_id=image_id, x=15.0, y=15.0)
+        check("pick colour elsewhere", min(white["color"][:3]) > 0.99,
+              str([round(v, 3) for v in white["color"]]))
+        check("pick colour bounds validated", "outside the image" in bridge.err(
+            "pick_color", image_id=image_id, x=500.0, y=5.0))
+        check("pick colour radius validated", "must not be negative" in bridge.err(
+            "pick_color", image_id=image_id, x=5.0, y=5.0, average_radius=-1.0))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2014,6 +2054,7 @@ def main():
         test_item_transforms(bridge)
         test_selection_helpers_and_dither(bridge)
         test_text_advanced_and_channel_attrs(bridge)
+        test_layer_modes_and_pick_color(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

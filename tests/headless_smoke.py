@@ -1728,6 +1728,55 @@ def test_resource_management(bridge):
             drop(created_name)
 
 
+def test_layer_helpers(bridge):
+    section("layer helpers, thumbnails, alignment")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        merged = bridge.ok("layer_from_visible", image_id=image_id, name="visible-merge")
+        check("layer from visible", merged["name"] == "visible-merge"
+              and merged["width"] == 40 and merged["height"] == 30, str(merged))
+        copied = bridge.ok("layer_from_drawable", layer_id=layer_id, name="drawable-copy")
+        check("layer from drawable", copied["name"] == "drawable-copy"
+              and copied["width"] == 40 and copied["height"] == 30, str(copied))
+        check("new layers inserted",
+              [layer["name"] for layer in bridge.ok("layer_list", image_id=image_id)][:2]
+              == ["drawable-copy", "visible-merge"],
+              str([layer["name"] for layer in bridge.ok("layer_list", image_id=image_id)]))
+
+        thumb = bridge.ok("layer_thumbnail", layer_id=layer_id, width=32, height=24)
+        check("layer thumbnail", thumb["width"] == 32 and thumb["height"] == 24
+              and thumb["bytes"] > 0, str(thumb["width"]))
+        check("thumbnail is PNG", base64.b64decode(thumb["png_base64"])[:8] == b"\x89PNG\r\n\x1a\n")
+        check("thumbnail alpha validated", "Unknown alpha mode" in bridge.err(
+            "layer_thumbnail", layer_id=layer_id, alpha="BOGUS"))
+
+        bounds = bridge.ok("layer_bounds", layer_id=layer_id)
+        check("layer bounds", bounds["offset_x"] == 0 and bounds["offset_y"] == 0
+              and bounds["width"] == 40, str(bounds))
+        check("content bounds reported", "content_bounds" in bounds, str(bounds.get("content_bounds")))
+
+        aligned = bridge.ok("align_layer", layer_id=copied["id"], horizontal="right",
+                            vertical="bottom")
+        check("layer aligned right/bottom", aligned["offset_x"] == 0 and aligned["offset_y"] == 0,
+              str(aligned))
+        small = bridge.ok("layer_new", image_id=image_id, name="small", width=20, height=10)
+        aligned = bridge.ok("align_layer", layer_id=small["layer_id"], horizontal="right",
+                            vertical="bottom")
+        check("alignment uses canvas size", aligned["offset_x"] == 20 and aligned["offset_y"] == 20,
+              str(aligned))
+        check("alignment validates the axis", "horizontal must be" in bridge.err(
+            "align_layer", layer_id=small["layer_id"], horizontal="diagonal"))
+
+        bridge.ok("select_rectangle", image_id=image_id, x=5, y=5, width=10, height=10)
+        moved = bridge.ok("selection_translate", image_id=image_id, offx=7, offy=3)
+        check("selection translated", moved["bounds"] == [12, 8, 22, 18], str(moved["bounds"]))
+        check("translation validates integers", "offx and offy must be integers" in bridge.err(
+            "selection_translate", image_id=image_id, offx="x", offy=0))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1797,6 +1846,7 @@ def main():
         test_paint_tools(bridge)
         test_ui_surface(bridge)
         test_resource_management(bridge)
+        test_layer_helpers(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **217 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **223 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -65,6 +65,8 @@ vector_layer_new, vector_layer_get, vector_layer_set_fill,
 vector_layer_set_stroke, vector_layer_refresh, paint,
 progress, message, message_handler, display_present, help_topics,
 palette_create, palette_rename, palette_delete, resource_rename, resource_delete,
+layer_from_visible, layer_from_drawable, layer_thumbnail, layer_bounds,
+selection_translate, align_layer,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -114,7 +116,7 @@ first-class tools.
 - [x] Mask from channel: compose `gimp_channel_to_selection` + `gimp_add_layer_mask(mask_type="SELECTION")` — GIMP 3.2 has no direct channel→mask call (`gimp-layer-create-mask` takes only the mask type)
 - [x] Layer groups: create, insert layers, merge, expand/collapse (`gimp_create_group`, `gimp_insert_layer_into_group`, `gimp_merge_group`, `gimp_set_group_expanded`); `layer_info` reports `is_group`, `expanded`, `children`, and `parent_id`
 - [x] Duplicate layer
-- [ ] New layer from drawable/visible/mask
+- [x] New layer from drawable or visible (`gimp_layer_from_drawable`, `gimp_layer_from_visible`); a mask is a drawable, so the same call copies one
 - [x] Merge down (merge a layer into the one below)
 - [x] Merge group (`gimp_merge_group`; the image's other layers are kept)
 - [x] Set layer name
@@ -124,8 +126,8 @@ first-class tools.
 - [x] Link layers (GIMP 3.2): create, set/get file, MIME type (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
 - [x] Vector layers (GIMP 3.2): create from a path, fill/stroke settings, refresh (`gimp_vector_layer_new`, `gimp_get_vector_layer`, `gimp_set_vector_fill`, `gimp_set_vector_stroke`, `gimp_refresh_vector_layer`)
 - [x] Floating selection: get, anchor, remove (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`); promote-to-layer already happens in `gimp_paste`, and `Gimp.floating_sel_attach` is not exposed as a separate tool
-- [ ] Crop layer to selection; align layer
-- [ ] Layer thumbnail and boundary size
+- [x] Align a layer to the canvas (`gimp_align_layer`: left/center/right, top/middle/bottom); crop-layer-to-selection has no API in 3.2 (`Drawable` has no crop and `Layer.resize` only reshapes the box)
+- [x] Layer thumbnail and bounds (`gimp_get_layer_thumbnail`, `gimp_get_layer_bounds`)
 - [ ] Layer filters: list/get/remove/merge, visibility, opacity, operation details
 - [ ] Item visibility/name/parent/children/lock/parasite helpers (parent, children, locks are in `layer_info`; parasites have their own tools)
 
@@ -153,7 +155,7 @@ first-class tools.
 - [x] Save/load selection to channel (`gimp_save_selection_to_channel`, `gimp_channel_to_selection`)
 - [x] Selection from a channel; channel from a selection
 - [ ] Selection to path; path to selection
-- [ ] Translate selection; selection value/mask bounds
+- [x] Translate the selection (`gimp_translate_selection`); its bounds are reported by the selection tools and by the translate result
 - [x] Select item alpha / channel content (`gimp-image-select-item` via `gimp_channel_to_selection`)
 - [ ] Selection editor / interactive selection control
 - [ ] Isolate and restore all context state used by selection (feather, threshold, antialias, sample merged)
@@ -283,7 +285,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 479 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 492 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -353,13 +355,14 @@ These are not GIMP features, but they block reliable coverage.
 - Paint functions are free functions, not PDB procedures: `Gimp.paintbrush(drawable, fade_out, strokes, method, gradient_length)`, `pencil(drawable, strokes)`, `eraser(drawable, strokes, hardness, method)`, `airbrush(drawable, pressure, strokes)`, `smudge(drawable, pressure, strokes)`, `convolve(drawable, pressure, type, strokes)`, `clone(drawable, src, clone_type, src_x, src_y, strokes)`, `heal(drawable, src, src_x, src_y, strokes)`. `Gimp.PaintApplicationMode` is CONSTANT/INCREMENTAL (there is no PRESSURE), and there is no GI entry for ink, mypaint brush, dodge, or burn. An eraser stroke on an RGBA layer clears alpha.
 - `Gimp.progress_cancel()` is an internal step-cancel that takes a callback name and returns False, not a user-facing cancel, so no cancel action is exposed. `Gimp.message()` defaults to the CONSOLE handler (MESSAGE_BOX would be interactive), `Gimp.Display.present()` needs a display id (headless sessions create none), and `Gimp.message_set_handler()` changes a process-global handler.
 - `Gimp.Palette.new(name)` auto-suffixes a duplicate name (`#1`), so the tools return the actual name. Built-in resources refuse `rename()`/`delete()` with `False` rather than raising, which the tools report as read-only.
+- `Gimp.Layer.new_from_visible(image, dest_image, name)` merges the visible projection into a new layer; `new_from_drawable(drawable, dest_image)` copies any drawable. `Drawable.mask_bounds()` reports `non_empty: False` with a full-size box for a fully opaque layer, so `gimp_get_layer_bounds` passes it through as `content_bounds` rather than treating it as empty. There is no drawable crop and `Layer.resize()` only reshapes the box; alignment is computed from the canvas size because `plug-in-align-layers` takes an unconstructable drawables array.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, and palette/resource management are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, and layer helpers are done).
 
 ## PDB coverage appendix
 

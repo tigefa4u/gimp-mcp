@@ -251,6 +251,12 @@ class MCPServer:
             "palette_delete": self._cmd_palette_delete,
             "resource_rename": self._cmd_resource_rename,
             "resource_delete": self._cmd_resource_delete,
+            "layer_from_visible": self._cmd_layer_from_visible,
+            "layer_from_drawable": self._cmd_layer_from_drawable,
+            "layer_thumbnail": self._cmd_layer_thumbnail,
+            "layer_bounds": self._cmd_layer_bounds,
+            "selection_translate": self._cmd_selection_translate,
+            "align_layer": self._cmd_align_layer,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -2618,6 +2624,19 @@ class MCPServer:
             },
         }
 
+    def _pixbuf_png(self, pixbuf):
+        """Encode a GdkPixbuf as PNG bytes (save_to_bufferv yields (ok, buffer))."""
+        outcome = pixbuf.save_to_bufferv("png", [], [])
+        if isinstance(outcome, tuple):
+            ok, data = outcome[0], outcome[1] if len(outcome) > 1 else b""
+            if not ok:
+                raise RuntimeError("Could not encode the pixbuf as PNG")
+        else:
+            data = outcome
+        if not isinstance(data, (bytes, bytearray)):
+            data = bytes(data)
+        return data
+
     def _cmd_get_image_thumbnail(self, params):
         img, err = self._resolve_image(params)
         if err:
@@ -2643,16 +2662,7 @@ class MCPServer:
             pixbuf = img.get_thumbnail(width, height, alpha)
             if pixbuf is None:
                 return {"status": "error", "message": "Could not build a thumbnail"}
-            outcome = pixbuf.save_to_bufferv("png", [], [])
-            # GI returns (success, buffer) for this out-parameter function.
-            if isinstance(outcome, tuple):
-                ok, data = outcome[0], outcome[1] if len(outcome) > 1 else b""
-                if not ok:
-                    return {"status": "error", "message": "Could not encode the thumbnail as PNG"}
-            else:
-                data = outcome
-            if not isinstance(data, (bytes, bytearray)):
-                data = bytes(data)
+            data = self._pixbuf_png(pixbuf)
         except Exception as e:
             return {"status": "error", "message": f"Thumbnail failed: {e}"}
         return {
@@ -4840,6 +4850,167 @@ class MCPServer:
                     "message": f"Cannot delete {kind} {name!r} (built-in resources are read-only)"}
         return {"status": "success", "result": {"kind": str(kind).lower(),
                                                 "name": name, "deleted": True}}
+
+    # Layer helpers ----------------------------------------------------------
+
+    def _cmd_layer_from_visible(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            layer = Gimp.Layer.new_from_visible(img, img, params.get("name"))
+        except Exception as e:
+            return {"status": "error", "message": f"Could not build a layer from the visible image: {e}"}
+        if not layer:
+            return {"status": "error", "message": "Could not build a layer from the visible image"}
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        img.insert_layer(layer, None, max(0, position))
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._layer_info(layer)}
+
+    def _cmd_layer_from_drawable(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        dest = drawable.get_image()
+        if params.get("image_id") is not None:
+            dest, err = self._resolve_image(params)
+            if err:
+                return err
+        try:
+            layer = Gimp.Layer.new_from_drawable(drawable, dest)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not copy the drawable into a layer: {e}"}
+        if not layer:
+            return {"status": "error", "message": "Could not copy the drawable into a layer"}
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        dest.insert_layer(layer, None, max(0, position))
+        if params.get("name"):
+            layer.set_name(str(params["name"]))
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._layer_info(layer)}
+
+    def _cmd_layer_thumbnail(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            width = int(params.get("width", 64))
+            height = int(params.get("height", 64))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+        alpha_name = str(params.get("alpha", "KEEP_ALPHA")).upper()
+        try:
+            alpha = getattr(Gimp.PixbufTransparency, alpha_name)
+        except AttributeError:
+            values = ", ".join(n for n in dir(Gimp.PixbufTransparency) if n.isupper())
+            return {"status": "error", "message": f"Unknown alpha mode {alpha_name!r} (use {values})"}
+        try:
+            pixbuf = drawable.get_thumbnail(width, height, alpha)
+            if pixbuf is None:
+                return {"status": "error", "message": "Could not build a layer thumbnail"}
+            data = self._pixbuf_png(pixbuf)
+        except Exception as e:
+            return {"status": "error", "message": f"Layer thumbnail failed: {e}"}
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": drawable.get_id(),
+                "width": pixbuf.get_width(),
+                "height": pixbuf.get_height(),
+                "bytes": len(data),
+                "format": "png",
+                "png_base64": base64.b64encode(data).decode("ascii"),
+            },
+        }
+
+    def _cmd_layer_bounds(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        offs = drawable.get_offsets()
+        if isinstance(offs, tuple):
+            ok, offset_x, offset_y = offs[0], offs[1], offs[2] if len(offs) > 2 else 0
+        else:
+            offset_x, offset_y = 0, 0
+        result = {
+            "layer_id": drawable.get_id(),
+            "width": drawable.get_width(),
+            "height": drawable.get_height(),
+            "offset_x": offset_x,
+            "offset_y": offset_y,
+        }
+        try:
+            bounds = drawable.mask_bounds()
+            if bounds:
+                non_empty, x1, y1, x2, y2 = (list(bounds) + [False, 0, 0, 0, 0])[:5]
+                result["content_bounds"] = {"non_empty": bool(non_empty), "x1": x1, "y1": y1,
+                                            "x2": x2, "y2": y2}
+        except Exception:
+            pass
+        return {"status": "success", "result": result}
+
+    def _cmd_selection_translate(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            offx = int(params.get("offx"))
+            offy = int(params.get("offy"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "offx and offy must be integers"}
+        try:
+            ok = Gimp.Selection.translate(img, offx, offy)
+        except Exception as e:
+            return {"status": "error", "message": f"Selection translate failed: {e}"}
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"translated": bool(ok), "non_empty": non_empty,
+                       "bounds": [x1, y1, x2, y2] if non_empty else None},
+        }
+
+    def _cmd_align_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        img = layer.get_image()
+        horizontal = str(params.get("horizontal", "none")).lower()
+        vertical = str(params.get("vertical", "none")).lower()
+        if horizontal not in ("none", "left", "center", "right"):
+            return {"status": "error", "message": "horizontal must be none, left, center, or right"}
+        if vertical not in ("none", "top", "middle", "bottom"):
+            return {"status": "error", "message": "vertical must be none, top, middle, or bottom"}
+        current = layer.get_offsets()
+        offset_x = current[1] if isinstance(current, tuple) else 0
+        offset_y = current[2] if isinstance(current, tuple) and len(current) > 2 else 0
+        if horizontal == "left":
+            offset_x = 0
+        elif horizontal == "center":
+            offset_x = (img.get_width() - layer.get_width()) // 2
+        elif horizontal == "right":
+            offset_x = img.get_width() - layer.get_width()
+        if vertical == "top":
+            offset_y = 0
+        elif vertical == "middle":
+            offset_y = (img.get_height() - layer.get_height()) // 2
+        elif vertical == "bottom":
+            offset_y = img.get_height() - layer.get_height()
+        layer.set_offsets(offset_x, offset_y)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"layer_id": layer.get_id(), "offset_x": offset_x, "offset_y": offset_y},
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

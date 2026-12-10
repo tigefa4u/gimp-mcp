@@ -2297,6 +2297,55 @@ def gimp_delete_resource(kind: str, name: str) -> str:
     """Delete a resource (palette/brush/gradient/pattern/font)."""
     return execute_cmd("resource_delete", {"kind": kind, "name": name})
 
+@mcp.tool()
+def gimp_layer_from_visible(image_id: int, name: Optional[str] = None,
+                            position: int = 0) -> str:
+    """Create a layer from the image's visible projection (merged copy)."""
+    params = {"image_id": image_id, "position": position}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("layer_from_visible", params)
+
+
+@mcp.tool()
+def gimp_layer_from_drawable(layer_id: int, image_id: Optional[int] = None,
+                             name: Optional[str] = None, position: int = 0) -> str:
+    """Copy a drawable into a new layer (same image by default)."""
+    params = {"layer_id": layer_id, "position": position}
+    if image_id is not None:
+        params["image_id"] = image_id
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("layer_from_drawable", params)
+
+
+@mcp.tool()
+def gimp_get_layer_thumbnail(layer_id: int, width: int = 64, height: int = 64,
+                             alpha: str = "KEEP_ALPHA") -> str:
+    """Render a layer thumbnail as a base64 PNG."""
+    return execute_cmd("layer_thumbnail", {"layer_id": layer_id, "width": width,
+                                           "height": height, "alpha": alpha})
+
+
+@mcp.tool()
+def gimp_get_layer_bounds(layer_id: int) -> str:
+    """Report a layer's size, offsets, and content bounds."""
+    return execute_cmd("layer_bounds", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_translate_selection(image_id: int, offx: int, offy: int) -> str:
+    """Move the current selection by an integer offset."""
+    return execute_cmd("selection_translate", {"image_id": image_id, "offx": offx, "offy": offy})
+
+
+@mcp.tool()
+def gimp_align_layer(layer_id: int, horizontal: str = "none",
+                     vertical: str = "none") -> str:
+    """Align a layer to the image canvas: left/center/right, top/middle/bottom."""
+    return execute_cmd("align_layer", {"layer_id": layer_id, "horizontal": horizontal,
+                                       "vertical": vertical})
+
 
 # Backward compatibility tool
 @mcp.tool()

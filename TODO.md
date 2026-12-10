@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **201 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **206 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -61,6 +61,8 @@ floating_sel_get, floating_sel_anchor, floating_sel_remove,
 levels, curves, hue_saturation, color_balance, equalize, shadows_highlights,
 get_pixel, set_pixel, histogram,
 stroke_item, bucket_fill, gradient_fill,
+vector_layer_new, vector_layer_get, vector_layer_set_fill,
+vector_layer_set_stroke, vector_layer_refresh,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -118,7 +120,7 @@ first-class tools.
 - [x] Locks: alpha, content, position, visibility (`gimp_set_layer_locks`; reported per layer in `layer_info`)
 - [x] Add/remove alpha channel (`gimp_add_alpha`, `gimp_remove_alpha`)
 - [x] Link layers (GIMP 3.2): create, set/get file, MIME type (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
-- [ ] Vector layers (GIMP 3.2): create, update, fill/stroke settings, path
+- [x] Vector layers (GIMP 3.2): create from a path, fill/stroke settings, refresh (`gimp_vector_layer_new`, `gimp_get_vector_layer`, `gimp_set_vector_fill`, `gimp_set_vector_stroke`, `gimp_refresh_vector_layer`)
 - [x] Floating selection: get, anchor, remove (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`); promote-to-layer already happens in `gimp_paste`, and `Gimp.floating_sel_attach` is not exposed as a separate tool
 - [ ] Crop layer to selection; align layer
 - [ ] Layer thumbnail and boundary size
@@ -256,7 +258,7 @@ first-class tools.
 
 ### 13. Advanced GIMP 3.2 features
 
-- [ ] Vector layer fill/stroke/path editing
+- [x] Vector layer fill/stroke/path editing (`gimp_vector_layer_new`, `gimp_set_vector_fill`, `gimp_set_vector_stroke`, `gimp_refresh_vector_layer`; the layer follows its source path)
 - [x] Link layer file/MIME handling (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
 - [x] Floating selection workflows (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`; paste promotes or anchors)
 - [x] Non-destructive filter stack management (add/bypass/edit/merge without baking)
@@ -279,7 +281,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 419 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 436 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -345,13 +347,14 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp-drawable-curves` does not exist in 3.2; the PDB spline procedure takes a `GimpDoubleArray` (unconstructable), so curves go through the GI methods `Drawable.curves_spline(channel, points)` and `curves_explicit(channel, 256 values)`. Histogram statistics (mean/median/…) are in the channel's 0-255 range, not 0-1.
 - `Drawable.edit_bucket_fill()` returns True but does **not** fill a fully transparent layer (a zero-alpha seed region is treated as empty); the tool rejects a transparent seed instead of reporting a silent success. It fills opaque content normally.
 - `Drawable.edit_stroke_item(item)` strokes with the context paint method and brush size; a soft brush leaves a gradient edge, so assert channel dominance rather than an exact colour. Gradient fill writes alpha 1 even on transparent layers.
+- `Gimp.VectorLayer.new(image, path)` takes the path (the layer is named after it); vector layers are drawables, so `get_pixel` renders their fill. There is no `set_fill_pattern` (only `get_fill_pattern`), and `set_stroke_dash_pattern([])`/`refresh()` must be called after a source path edit. Cap/join enums are `Gimp.CapStyle`/`Gimp.JoinStyle`; the dash getter returns `(ok, dashes)`.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: vector layers, paint tools (brush/pencil/eraser/…), popups/UI helpers, batch/help procedures (link layers, floating selections, colour adjustments, pixels, and paint fills are done).
+3. **P2**: paint tools (brush/pencil/eraser/…), popups/UI helpers, batch/help procedures (link layers, floating selections, colour adjustments, pixels, paint fills, and vector layers are done).
 
 ## PDB coverage appendix
 

@@ -300,6 +300,11 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_stroke_item` | Stroke an item's outline (e.g. a path) onto a layer |
 | `gimp_bucket_fill` | Seed-fill a contiguous region with a fill type |
 | `gimp_gradient_fill` | Fill a layer with a gradient |
+| `gimp_vector_layer_new` | Create a vector layer from a path |
+| `gimp_get_vector_layer` | Report a vector layer's fill and stroke settings |
+| `gimp_set_vector_fill` | Set a vector layer's fill colour/enabled state |
+| `gimp_set_vector_stroke` | Set stroke colour, width, caps/joins, miter, dash pattern |
+| `gimp_refresh_vector_layer` | Re-render a vector layer after its path changes |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

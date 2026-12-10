@@ -235,6 +235,11 @@ class MCPServer:
             "stroke_item": self._cmd_stroke_item,
             "bucket_fill": self._cmd_bucket_fill,
             "gradient_fill": self._cmd_gradient_fill,
+            "vector_layer_new": self._cmd_vector_layer_new,
+            "vector_layer_get": self._cmd_vector_layer_get,
+            "vector_layer_set_fill": self._cmd_vector_layer_set_fill,
+            "vector_layer_set_stroke": self._cmd_vector_layer_set_stroke,
+            "vector_layer_refresh": self._cmd_vector_layer_refresh,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -4391,6 +4396,163 @@ class MCPServer:
                 "x1": x1, "y1": y1, "x2": x2, "y2": y2, "offset": offset,
             },
         }
+
+    # Vector layers ----------------------------------------------------------
+
+    def _is_vector_layer(self, layer):
+        try:
+            return bool(Gimp.Item.is_vector_layer(layer))
+        except Exception:
+            return isinstance(layer, Gimp.VectorLayer)
+
+    def _vector_info(self, layer):
+        info = self._layer_info(layer)
+        fill = layer.get_fill_color()
+        stroke = layer.get_stroke_color()
+        dash_ok, dashes = layer.get_stroke_dash_pattern()
+        info.update({
+            "is_vector_layer": True,
+            "fill_enabled": bool(layer.get_enable_fill()),
+            "fill_color": self._serialize_val(fill) if fill else None,
+            "stroke_enabled": bool(layer.get_enable_stroke()),
+            "stroke_color": self._serialize_val(stroke) if stroke else None,
+            "stroke_width": layer.get_stroke_width(),
+            "stroke_cap_style": getattr(layer.get_stroke_cap_style(), "name", str(layer.get_stroke_cap_style())),
+            "stroke_join_style": getattr(layer.get_stroke_join_style(), "name", str(layer.get_stroke_join_style())),
+            "stroke_miter_limit": layer.get_stroke_miter_limit(),
+            "stroke_dash_pattern": list(dashes) if dash_ok else [],
+        })
+        pattern = layer.get_fill_pattern()
+        info["fill_pattern"] = pattern.get_name() if pattern else None
+        return info
+
+    def _vector_layer(self, layer_id):
+        layer, err = self._layer_by_id(layer_id)
+        if err:
+            return None, err
+        if not self._is_vector_layer(layer):
+            return None, {"status": "error",
+                          "message": f"Layer {layer.get_id()} is not a vector layer"}
+        return layer, None
+
+    def _cmd_vector_layer_new(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return err
+        try:
+            layer = Gimp.VectorLayer.new(img, path)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not create the vector layer: {e}"}
+        if not layer:
+            return {"status": "error", "message": "Could not create the vector layer from the path"}
+        if params.get("name"):
+            layer.set_name(str(params["name"]))
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        img.insert_layer(layer, None, max(0, position))
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._vector_info(layer)}
+
+    def _cmd_vector_layer_get(self, params):
+        layer, err = self._vector_layer(params.get("layer_id"))
+        if err:
+            return err
+        return {"status": "success", "result": self._vector_info(layer)}
+
+    def _cmd_vector_layer_set_fill(self, params):
+        layer, err = self._vector_layer(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        if params.get("color") is not None:
+            try:
+                color = self._parse_color(params["color"])
+            except ValueError as e:
+                return {"status": "error", "message": str(e)}
+            if not layer.set_fill_color(color):
+                return {"status": "error", "message": "Setting the fill colour failed"}
+            changed["color"] = self._serialize_val(color)
+        if params.get("enabled") is not None:
+            layer.set_enable_fill(bool(params["enabled"]))
+            changed["enabled"] = bool(params["enabled"])
+        if not changed:
+            return {"status": "error", "message": "Provide 'color' and/or 'enabled'"}
+        layer.refresh()
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._vector_info(layer)}
+
+    def _cmd_vector_layer_set_stroke(self, params):
+        layer, err = self._vector_layer(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("color") is not None:
+                color = self._parse_color(params["color"])
+                if not layer.set_stroke_color(color):
+                    return {"status": "error", "message": "Setting the stroke colour failed"}
+                changed["color"] = self._serialize_val(color)
+            if params.get("width") is not None:
+                width = float(params["width"])
+                if width < 0:
+                    return {"status": "error", "message": "width must not be negative"}
+                layer.set_stroke_width(width)
+                changed["width"] = width
+            if params.get("miter_limit") is not None:
+                miter = float(params["miter_limit"])
+                if miter <= 0:
+                    return {"status": "error", "message": "miter_limit must be positive"}
+                layer.set_stroke_miter_limit(miter)
+                changed["miter_limit"] = miter
+            if params.get("cap_style") is not None:
+                name = str(params["cap_style"]).upper().replace("-", "_")
+                try:
+                    cap = getattr(Gimp.CapStyle, name)
+                except AttributeError:
+                    styles = ", ".join(n for n in dir(Gimp.CapStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown cap style {params['cap_style']!r} (use {styles})"}
+                layer.set_stroke_cap_style(cap)
+                changed["cap_style"] = cap.name
+            if params.get("join_style") is not None:
+                name = str(params["join_style"]).upper().replace("-", "_")
+                try:
+                    join = getattr(Gimp.JoinStyle, name)
+                except AttributeError:
+                    styles = ", ".join(n for n in dir(Gimp.JoinStyle) if n.isupper())
+                    return {"status": "error", "message": f"Unknown join style {params['join_style']!r} (use {styles})"}
+                layer.set_stroke_join_style(join)
+                changed["join_style"] = join.name
+            if params.get("dash_pattern") is not None:
+                dashes = [float(value) for value in params["dash_pattern"]]
+                if any(value < 0 for value in dashes):
+                    return {"status": "error", "message": "dash_pattern values must not be negative"}
+                layer.set_stroke_dash_pattern(dashes)
+                changed["dash_pattern"] = dashes
+            if params.get("enabled") is not None:
+                layer.set_enable_stroke(bool(params["enabled"]))
+                changed["enabled"] = bool(params["enabled"])
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid stroke setting: {e}"}
+        if not changed:
+            return {"status": "error",
+                    "message": "Provide color, width, enabled, cap_style, join_style, "
+                               "miter_limit, or dash_pattern"}
+        layer.refresh()
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._vector_info(layer)}
+
+    def _cmd_vector_layer_refresh(self, params):
+        layer, err = self._vector_layer(params.get("layer_id"))
+        if err:
+            return err
+        ok = layer.refresh()
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"refreshed": bool(ok), "layer_id": layer.get_id()}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

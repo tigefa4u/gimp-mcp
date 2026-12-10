@@ -1533,6 +1533,63 @@ def test_paint_fills(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_vector_layers(bridge):
+    section("vector layers")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        path = bridge.ok("path_create", image_id=image_id, name="shape")
+        bridge.ok("path_add_stroke", image_id=image_id, path_id=path["id"],
+                  points=[[5, 5], [35, 5], [35, 25], [5, 25]], closed=True)
+
+        created = bridge.ok("vector_layer_new", image_id=image_id, path_id=path["id"],
+                            name="shape-vector")
+        check("vector layer created", created["is_vector_layer"] is True
+              and created["name"] == "shape-vector", str(created["name"]))
+        check("vector defaults", created["fill_enabled"] is True
+              and created["stroke_enabled"] is True and created["stroke_width"] == 6.0,
+              str((created["fill_enabled"], created["stroke_enabled"], created["stroke_width"])))
+        check("vector layer inserted",
+              bridge.ok("layer_list", image_id=image_id)[0]["id"] == created["id"])
+        check("plain layer is not vector", "not a vector layer" in bridge.err(
+            "vector_layer_get", layer_id=layer_id))
+        check("vector needs a path", "not found" in bridge.err(
+            "vector_layer_new", image_id=image_id, path_id=999999))
+
+        filled = bridge.ok("vector_layer_set_fill", layer_id=created["id"], color="#FF0000")
+        check("vector fill colour set", filled["fill_color"][0] > 0.99
+              and filled["fill_enabled"] is True, str(filled["fill_color"]))
+        pixel = bridge.ok("get_pixel", layer_id=created["id"], x=20, y=15)["color"]
+        check("vector renders its fill", pixel[0] > 0.99 and pixel[1] < 0.01, str(pixel))
+
+        stroked = bridge.ok("vector_layer_set_stroke", layer_id=created["id"],
+                            color="#0000FF", width=3.0, cap_style="ROUND",
+                            join_style="BEVEL", miter_limit=2.0, dash_pattern=[2.0, 1.0])
+        check("vector stroke colour", stroked["stroke_color"][2] > 0.99, str(stroked["stroke_color"]))
+        check("vector stroke width", stroked["stroke_width"] == 3.0, str(stroked["stroke_width"]))
+        check("vector stroke cap/join", stroked["stroke_cap_style"] == "ROUND"
+              and stroked["stroke_join_style"] == "BEVEL",
+              str((stroked["stroke_cap_style"], stroked["stroke_join_style"])))
+        check("vector stroke miter/dash", stroked["stroke_miter_limit"] == 2.0
+              and stroked["stroke_dash_pattern"] == [2.0, 1.0], str(stroked["stroke_dash_pattern"]))
+
+        refreshed = bridge.ok("vector_layer_refresh", layer_id=created["id"])
+        check("vector refreshed", refreshed["refreshed"] is True, str(refreshed))
+        check("vector fill toggle",
+              bridge.ok("vector_layer_set_fill", layer_id=created["id"],
+                        enabled=False)["fill_enabled"] is False)
+        check("empty fill request refused", "Provide 'color'" in bridge.err(
+            "vector_layer_set_fill", layer_id=created["id"]))
+        check("empty stroke request refused", "Provide color, width" in bridge.err(
+            "vector_layer_set_stroke", layer_id=created["id"]))
+        check("bad cap style refused", "Unknown cap style" in bridge.err(
+            "vector_layer_set_stroke", layer_id=created["id"], cap_style="BOGUS"))
+        check("negative width refused", "must not be negative" in bridge.err(
+            "vector_layer_set_stroke", layer_id=created["id"], width=-2))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1598,6 +1655,7 @@ def main():
         test_link_layers_and_floating(bridge, workdir)
         test_color_adjustments_and_pixels(bridge)
         test_paint_fills(bridge)
+        test_vector_layers(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -2164,6 +2164,55 @@ def gimp_gradient_fill(layer_id: int, gradient_type: str = "LINEAR", offset: flo
             params[key] = value
     return execute_cmd("gradient_fill", params)
 
+@mcp.tool()
+def gimp_vector_layer_new(image_id: int, path_id: int, name: Optional[str] = None,
+                          position: int = 0) -> str:
+    """Create a vector layer from a path (fill/stroke settings are per layer)."""
+    params = {"image_id": image_id, "path_id": path_id, "position": position}
+    if name is not None:
+        params["name"] = name
+    return execute_cmd("vector_layer_new", params)
+
+
+@mcp.tool()
+def gimp_get_vector_layer(layer_id: int) -> str:
+    """Report a vector layer's fill and stroke settings."""
+    return execute_cmd("vector_layer_get", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_set_vector_fill(layer_id: int, color: Optional[str] = None,
+                         enabled: Optional[bool] = None) -> str:
+    """Set a vector layer's fill colour and/or fill enablement."""
+    params = {"layer_id": layer_id}
+    if color is not None:
+        params["color"] = color
+    if enabled is not None:
+        params["enabled"] = enabled
+    return execute_cmd("vector_layer_set_fill", params)
+
+
+@mcp.tool()
+def gimp_set_vector_stroke(layer_id: int, color: Optional[str] = None,
+                           width: Optional[float] = None, enabled: Optional[bool] = None,
+                           cap_style: Optional[str] = None, join_style: Optional[str] = None,
+                           miter_limit: Optional[float] = None,
+                           dash_pattern: Optional[list] = None) -> str:
+    """Set a vector layer's stroke colour, width, caps/joins, or dash pattern."""
+    params = {"layer_id": layer_id}
+    for key, value in (("color", color), ("width", width), ("enabled", enabled),
+                       ("cap_style", cap_style), ("join_style", join_style),
+                       ("miter_limit", miter_limit), ("dash_pattern", dash_pattern)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("vector_layer_set_stroke", params)
+
+
+@mcp.tool()
+def gimp_refresh_vector_layer(layer_id: int) -> str:
+    """Re-render a vector layer after its source path changed."""
+    return execute_cmd("vector_layer_refresh", {"layer_id": layer_id})
+
 
 # Backward compatibility tool
 @mcp.tool()

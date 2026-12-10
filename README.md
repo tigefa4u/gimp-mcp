@@ -288,6 +288,15 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_get_floating_selection` | Report the floating selection and its attached drawable |
 | `gimp_anchor_floating_selection` | Anchor a floating selection into its target |
 | `gimp_remove_floating_selection` | Discard a floating selection |
+| `gimp_levels` | Colour levels: input/output ranges and gamma |
+| `gimp_curves` | Curves by spline points or 256 explicit samples |
+| `gimp_hue_saturation` | Hue offset, lightness, saturation per hue range |
+| `gimp_color_balance` | Colour balance for shadows, midtones, or highlights |
+| `gimp_equalize` | Equalize a layer's histogram |
+| `gimp_shadows_highlights` | Lighten shadows / recover highlights |
+| `gimp_get_pixel` | Read one pixel as linear RGBA floats |
+| `gimp_set_pixel` | Write one pixel |
+| `gimp_histogram` | Histogram statistics for a channel |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

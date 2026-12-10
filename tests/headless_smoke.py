@@ -1413,6 +1413,70 @@ def test_link_layers_and_floating(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_color_adjustments_and_pixels(bridge):
+    section("colour adjustments and pixels")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        bridge.ok("set_pixel", layer_id=layer_id, x=5, y=5, color="#FF0000")
+        pixel = bridge.ok("get_pixel", layer_id=layer_id, x=5, y=5)
+        rgba = pixel["color"]
+        check("pixel write reads back", rgba[0] > 0.99 and rgba[1] < 0.01 and rgba[2] < 0.01,
+              str([round(v, 3) for v in rgba]))
+        check("pixel bounds validated", "outside the drawable" in bridge.err(
+            "get_pixel", layer_id=layer_id, x=500, y=5))
+        check("bad pixel colour refused", "Unrecognised color" in bridge.err(
+            "set_pixel", layer_id=layer_id, x=1, y=1, color="not-a-color"))
+
+        hist = bridge.ok("histogram", layer_id=layer_id)
+        check("histogram statistics", hist["mean"] > 0.9 and hist["pixels"] > 0, str(hist))
+        check("histogram channel validated", "Unknown channel" in bridge.err(
+            "histogram", layer_id=layer_id, channel="BOGUS"))
+
+        bridge.ok("curves", layer_id=layer_id, values=[0] * 256)
+        black = bridge.ok("get_pixel", layer_id=layer_id, x=5, y=5)["color"]
+        check("explicit curves applied", max(black[:3]) < 0.001, str([round(v, 3) for v in black]))
+        identity = list(range(256))
+        check("identity curves accepted", bridge.ok(
+            "curves", layer_id=layer_id, values=identity)["applied"] is True)
+        check("spline curves accepted", bridge.ok(
+            "curves", layer_id=layer_id, points=[0.0, 0.0, 0.5, 0.6, 1.0, 1.0])["applied"] is True)
+        check("curves need points or values", "Provide 'points'" in bridge.err(
+            "curves", layer_id=layer_id))
+        check("curve point pairs validated", "x,y pairs" in bridge.err(
+            "curves", layer_id=layer_id, points=[0.0, 0.0, 0.5]))
+        check("curve x order validated", "must increase" in bridge.err(
+            "curves", layer_id=layer_id, points=[0.6, 0.0, 0.2, 1.0]))
+
+        check("levels applied", bridge.ok(
+            "levels", layer_id=layer_id, low_input=0.1, high_input=0.9, gamma=1.5)["applied"] is True)
+        check("levels range validated", "low_input must be < high_input" in bridge.err(
+            "levels", layer_id=layer_id, low_input=0.9, high_input=0.1))
+        check("levels gamma validated", "gamma must be positive" in bridge.err(
+            "levels", layer_id=layer_id, gamma=0.0))
+
+        check("hue/saturation applied", bridge.ok(
+            "hue_saturation", layer_id=layer_id, hue_offset=45, saturation=20)["applied"] is True)
+        check("hue range validated", "Unknown hue range" in bridge.err(
+            "hue_saturation", layer_id=layer_id, hue_range="BOGUS"))
+        check("hue offset validated", "between -100 and 100" in bridge.err(
+            "hue_saturation", layer_id=layer_id, hue_offset=200))
+
+        check("colour balance applied", bridge.ok(
+            "color_balance", layer_id=layer_id, transfer_mode="SHADOWS",
+            cyan_red=20)["applied"] is True)
+        check("transfer mode validated", "Unknown transfer mode" in bridge.err(
+            "color_balance", layer_id=layer_id, transfer_mode="BOGUS"))
+        check("equalize applied", bridge.ok("equalize", layer_id=layer_id)["applied"] is True)
+        check("shadows/highlights applied", bridge.ok(
+            "shadows_highlights", layer_id=layer_id, shadows=30, highlights=10,
+            radius=40)["applied"] is True)
+        check("shadows range validated", "must be between 0 and 100" in bridge.err(
+            "shadows_highlights", layer_id=layer_id, shadows=200))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1476,6 +1540,7 @@ def main():
         test_color_profiles(bridge, workdir)
         test_export_selection_and_mime(bridge, workdir)
         test_link_layers_and_floating(bridge, workdir)
+        test_color_adjustments_and_pixels(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

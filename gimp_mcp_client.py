@@ -2048,6 +2048,89 @@ def gimp_remove_floating_selection(layer_id: int) -> str:
     """Discard a floating selection without merging it."""
     return execute_cmd("floating_sel_remove", {"layer_id": layer_id})
 
+@mcp.tool()
+def gimp_levels(layer_id: int, channel: str = "VALUE", low_input: float = 0.0,
+                high_input: float = 1.0, clamp_input: bool = True, gamma: float = 1.0,
+                low_output: float = 0.0, high_output: float = 1.0,
+                clamp_output: bool = True) -> str:
+    """Apply colour levels to a layer (input/output ranges and gamma)."""
+    return execute_cmd("levels", {"layer_id": layer_id, "channel": channel,
+                                  "low_input": low_input, "high_input": high_input,
+                                  "clamp_input": clamp_input, "gamma": gamma,
+                                  "low_output": low_output, "high_output": high_output,
+                                  "clamp_output": clamp_output})
+
+
+@mcp.tool()
+def gimp_curves(layer_id: int, channel: str = "VALUE",
+                points: Optional[list] = None, values: Optional[list] = None) -> str:
+    """Apply curves via smooth spline points [x,y,…] or 256 explicit samples."""
+    params = {"layer_id": layer_id, "channel": channel}
+    if points is not None:
+        params["points"] = points
+    if values is not None:
+        params["values"] = values
+    return execute_cmd("curves", params)
+
+
+@mcp.tool()
+def gimp_hue_saturation(layer_id: int, hue_range: str = "ALL", hue_offset: float = 0.0,
+                        lightness: float = 0.0, saturation: float = 0.0,
+                        overlap: float = 0.0) -> str:
+    """Shift hue, lightness, and saturation for a hue range."""
+    return execute_cmd("hue_saturation", {"layer_id": layer_id, "hue_range": hue_range,
+                                          "hue_offset": hue_offset, "lightness": lightness,
+                                          "saturation": saturation, "overlap": overlap})
+
+
+@mcp.tool()
+def gimp_color_balance(layer_id: int, transfer_mode: str = "MIDTONES",
+                       preserve_luminosity: bool = True, cyan_red: float = 0.0,
+                       magenta_green: float = 0.0, yellow_blue: float = 0.0) -> str:
+    """Colour balance for shadows, midtones, or highlights."""
+    return execute_cmd("color_balance", {"layer_id": layer_id, "transfer_mode": transfer_mode,
+                                         "preserve_luminosity": preserve_luminosity,
+                                         "cyan_red": cyan_red, "magenta_green": magenta_green,
+                                         "yellow_blue": yellow_blue})
+
+
+@mcp.tool()
+def gimp_equalize(layer_id: int, mask_only: bool = False) -> str:
+    """Equalize a layer's histogram."""
+    return execute_cmd("equalize", {"layer_id": layer_id, "mask_only": mask_only})
+
+
+@mcp.tool()
+def gimp_shadows_highlights(layer_id: int, shadows: float = 0.0, highlights: float = 0.0,
+                            whitepoint: float = 0.0, radius: float = 50.0,
+                            compress: float = 50.0, shadows_ccorrect: float = 0.0,
+                            highlights_ccorrect: float = 0.0) -> str:
+    """Lighten shadows / recover highlights with colour correction."""
+    return execute_cmd("shadows_highlights", {
+        "layer_id": layer_id, "shadows": shadows, "highlights": highlights,
+        "whitepoint": whitepoint, "radius": radius, "compress": compress,
+        "shadows_ccorrect": shadows_ccorrect, "highlights_ccorrect": highlights_ccorrect})
+
+
+@mcp.tool()
+def gimp_get_pixel(layer_id: int, x: int, y: int) -> str:
+    """Read one pixel as linear RGBA floats."""
+    return execute_cmd("get_pixel", {"layer_id": layer_id, "x": x, "y": y})
+
+
+@mcp.tool()
+def gimp_set_pixel(layer_id: int, x: int, y: int, color: str) -> str:
+    """Write one pixel (colour name, #rrggbb, or 0-1 float list)."""
+    return execute_cmd("set_pixel", {"layer_id": layer_id, "x": x, "y": y, "color": color})
+
+
+@mcp.tool()
+def gimp_histogram(layer_id: int, channel: str = "VALUE", start: float = 0.0,
+                   end: float = 1.0) -> str:
+    """Histogram statistics (mean, std-dev, median, pixels, count, percentile)."""
+    return execute_cmd("histogram", {"layer_id": layer_id, "channel": channel,
+                                     "start": start, "end": end})
+
 
 # Backward compatibility tool
 @mcp.tool()

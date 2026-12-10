@@ -223,6 +223,15 @@ class MCPServer:
             "floating_sel_get": self._cmd_floating_sel_get,
             "floating_sel_anchor": self._cmd_floating_sel_anchor,
             "floating_sel_remove": self._cmd_floating_sel_remove,
+            "levels": self._cmd_levels,
+            "curves": self._cmd_curves,
+            "hue_saturation": self._cmd_hue_saturation,
+            "color_balance": self._cmd_color_balance,
+            "equalize": self._cmd_equalize,
+            "shadows_highlights": self._cmd_shadows_highlights,
+            "get_pixel": self._cmd_get_pixel,
+            "set_pixel": self._cmd_set_pixel,
+            "histogram": self._cmd_histogram,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -4013,6 +4022,251 @@ class MCPServer:
             return {"status": "error", "message": "Removing the floating selection failed"}
         Gimp.displays_flush()
         return {"status": "success", "result": {"removed": True, "layer_id": layer_id}}
+
+    # Colour adjustments and pixels -----------------------------------------
+
+    def _histogram_channel(self, value, default="VALUE"):
+        name = str(value if value is not None else default).upper().replace("-", "_")
+        try:
+            return getattr(Gimp.HistogramChannel, name)
+        except AttributeError:
+            channels = ", ".join(n for n in dir(Gimp.HistogramChannel) if n.isupper())
+            raise ValueError(f"Unknown channel {value!r} (use {channels})")
+
+    def _hue_range(self, value, default="ALL"):
+        name = str(value if value is not None else default).upper().replace("-", "_")
+        try:
+            return getattr(Gimp.HueRange, name)
+        except AttributeError:
+            ranges = ", ".join(n for n in dir(Gimp.HueRange) if n.isupper())
+            raise ValueError(f"Unknown hue range {value!r} (use {ranges})")
+
+    def _transfer_mode(self, value, default="MIDTONES"):
+        name = str(value if value is not None else default).upper().replace("-", "_")
+        try:
+            return getattr(Gimp.TransferMode, name)
+        except AttributeError:
+            modes = ", ".join(n for n in dir(Gimp.TransferMode) if n.isupper())
+            raise ValueError(f"Unknown transfer mode {value!r} (use {modes})")
+
+    def _cmd_levels(self, params):
+        try:
+            channel = int(self._histogram_channel(params.get("channel")))
+            low_input = float(params.get("low_input", 0.0))
+            high_input = float(params.get("high_input", 1.0))
+            gamma = float(params.get("gamma", 1.0))
+            low_output = float(params.get("low_output", 0.0))
+            high_output = float(params.get("high_output", 1.0))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not 0.0 <= low_input < high_input <= 1.0:
+            return {"status": "error", "message": "low_input must be < high_input, both within 0.0-1.0"}
+        if not 0.0 <= low_output <= high_output <= 1.0:
+            return {"status": "error", "message": "low_output must be <= high_output, both within 0.0-1.0"}
+        if gamma <= 0.0:
+            return {"status": "error", "message": "gamma must be positive"}
+        return self._color_op(params, "levels", lambda drawable: self._pdb_run(
+            "gimp-drawable-levels",
+            drawable=drawable,
+            **{"channel": channel, "low-input": low_input, "high-input": high_input,
+               "clamp-input": bool(params.get("clamp_input", True)), "gamma": gamma,
+               "low-output": low_output, "high-output": high_output,
+               "clamp-output": bool(params.get("clamp_output", True))},
+        ))
+
+    def _cmd_curves(self, params):
+        try:
+            channel = self._histogram_channel(params.get("channel"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        points = params.get("points")
+        values = params.get("values")
+        if points is None and values is None:
+            return {"status": "error", "message": "Provide 'points' (spline pairs) or 'values' (256 samples)"}
+        if points is not None:
+            if not isinstance(points, list):
+                return {"status": "error", "message": "'points' must be a flat [x, y, x, y, …] list"}
+            try:
+                pts = [float(v) for v in points]
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "points must contain numbers"}
+            if len(pts) < 4 or len(pts) % 2:
+                return {"status": "error", "message": "points must be x,y pairs (two pairs minimum)"}
+            xs = pts[0::2]
+            if any(b <= a for a, b in zip(xs, xs[1:])):
+                return {"status": "error", "message": "points x values must increase"}
+            if any(v < 0.0 or v > 1.0 for v in pts):
+                return {"status": "error", "message": "points must be within 0.0-1.0"}
+            return self._color_op(params, "curves", lambda d: d.curves_spline(channel, pts))
+        if not isinstance(values, list) or len(values) != 256:
+            return {"status": "error", "message": "'values' must be 256 numbers (0-255)"}
+        try:
+            samples = [max(0, min(255, int(v))) for v in values]
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "'values' must contain numbers"}
+        return self._color_op(params, "curves", lambda d: d.curves_explicit(channel, samples))
+
+    def _cmd_hue_saturation(self, params):
+        try:
+            hue_range = int(self._hue_range(params.get("hue_range")))
+            hue_offset = float(params.get("hue_offset", 0.0))
+            lightness = float(params.get("lightness", 0.0))
+            saturation = float(params.get("saturation", 0.0))
+            overlap = float(params.get("overlap", 0.0))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        for label, value in (("hue_offset", hue_offset), ("lightness", lightness),
+                             ("saturation", saturation)):
+            if not -100.0 <= value <= 100.0:
+                return {"status": "error", "message": f"{label} must be between -100 and 100"}
+        if not 0.0 <= overlap <= 1.0:
+            return {"status": "error", "message": "overlap must be between 0.0 and 1.0"}
+        return self._color_op(params, "hue_saturation", lambda drawable: self._pdb_run(
+            "gimp-drawable-hue-saturation",
+            drawable=drawable,
+            **{"hue-range": hue_range, "hue-offset": hue_offset, "lightness": lightness,
+               "saturation": saturation, "overlap": overlap},
+        ))
+
+    def _cmd_color_balance(self, params):
+        try:
+            transfer = int(self._transfer_mode(params.get("transfer_mode")))
+            cyan_red = float(params.get("cyan_red", 0.0))
+            magenta_green = float(params.get("magenta_green", 0.0))
+            yellow_blue = float(params.get("yellow_blue", 0.0))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        for label, value in (("cyan_red", cyan_red), ("magenta_green", magenta_green),
+                             ("yellow_blue", yellow_blue)):
+            if not -100.0 <= value <= 100.0:
+                return {"status": "error", "message": f"{label} must be between -100 and 100"}
+        return self._color_op(params, "color_balance", lambda drawable: self._pdb_run(
+            "gimp-drawable-color-balance",
+            drawable=drawable,
+            **{"transfer-mode": transfer,
+               "preserve-lum": bool(params.get("preserve_luminosity", True)),
+               "cyan-red": cyan_red, "magenta-green": magenta_green,
+               "yellow-blue": yellow_blue},
+        ))
+
+    def _cmd_equalize(self, params):
+        return self._color_op(params, "equalize", lambda drawable: self._pdb_run(
+            "gimp-drawable-equalize",
+            drawable=drawable,
+            **{"mask-only": bool(params.get("mask_only", False))},
+        ))
+
+    def _cmd_shadows_highlights(self, params):
+        try:
+            shadows = float(params.get("shadows", 0.0))
+            highlights = float(params.get("highlights", 0.0))
+            whitepoint = float(params.get("whitepoint", 0.0))
+            radius = float(params.get("radius", 50.0))
+            compress = float(params.get("compress", 50.0))
+            shadows_ccorrect = float(params.get("shadows_ccorrect", 0.0))
+            highlights_ccorrect = float(params.get("highlights_ccorrect", 0.0))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        for label, value in (("shadows", shadows), ("highlights", highlights),
+                             ("whitepoint", whitepoint), ("compress", compress),
+                             ("shadows_ccorrect", shadows_ccorrect),
+                             ("highlights_ccorrect", highlights_ccorrect)):
+            if not 0.0 <= value <= 100.0:
+                return {"status": "error", "message": f"{label} must be between 0 and 100"}
+        if radius < 0.0:
+            return {"status": "error", "message": "radius must not be negative"}
+        return self._color_op(params, "shadows_highlights", lambda drawable: self._pdb_run(
+            "gimp-drawable-shadows-highlights",
+            drawable=drawable,
+            **{"shadows": shadows, "highlights": highlights, "whitepoint": whitepoint,
+               "radius": radius, "compress": compress,
+               "shadows-ccorrect": shadows_ccorrect,
+               "highlights-ccorrect": highlights_ccorrect},
+        ))
+
+    def _cmd_get_pixel(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            x = int(params.get("x"))
+            y = int(params.get("y"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be integers"}
+        if not 0 <= x < drawable.get_width() or not 0 <= y < drawable.get_height():
+            return {"status": "error",
+                    "message": f"({x}, {y}) is outside the drawable ({drawable.get_width()}x{drawable.get_height()})"}
+        try:
+            res = self._pdb_run("gimp-drawable-get-pixel", drawable=drawable,
+                                **{"x-coord": x, "y-coord": y})
+            color = res.index(1)
+        except Exception as e:
+            return {"status": "error", "message": f"get_pixel failed: {e}"}
+        return {
+            "status": "success",
+            "result": {"layer_id": drawable.get_id(), "x": x, "y": y,
+                       "color": self._serialize_val(color)},
+        }
+
+    def _cmd_set_pixel(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            x = int(params.get("x"))
+            y = int(params.get("y"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be integers"}
+        if "color" not in params:
+            return {"status": "error", "message": "Missing 'color'"}
+        try:
+            color = self._parse_color(params["color"])
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not 0 <= x < drawable.get_width() or not 0 <= y < drawable.get_height():
+            return {"status": "error",
+                    "message": f"({x}, {y}) is outside the drawable ({drawable.get_width()}x{drawable.get_height()})"}
+        try:
+            self._pdb_run("gimp-drawable-set-pixel", drawable=drawable,
+                          **{"x-coord": x, "y-coord": y, "color": color})
+        except Exception as e:
+            return {"status": "error", "message": f"set_pixel failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"layer_id": drawable.get_id(), "x": x, "y": y,
+                       "color": self._serialize_val(color)},
+        }
+
+    def _cmd_histogram(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            channel = int(self._histogram_channel(params.get("channel")))
+            start = float(params.get("start", 0.0))
+            end = float(params.get("end", 1.0))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not 0.0 <= start < end <= 1.0:
+            return {"status": "error", "message": "start must be < end, both within 0.0-1.0"}
+        try:
+            res = self._pdb_run("gimp-drawable-histogram", drawable=drawable,
+                                **{"channel": channel, "start-range": start, "end-range": end})
+        except Exception as e:
+            return {"status": "error", "message": f"histogram failed: {e}"}
+        mean, std_dev, median, pixels, count, percentile = (res.index(i) for i in range(1, 7))
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": drawable.get_id(),
+                "channel": getattr(self._histogram_channel(params.get("channel")), "name", None),
+                "mean": mean, "std_dev": std_dev, "median": median,
+                "pixels": pixels, "count": count, "percentile": percentile,
+            },
+        }
+
+    # Colour adjustments end -------------------------------------------------
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

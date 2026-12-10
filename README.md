@@ -282,6 +282,12 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_get_export_options` | Inspect a format's options, types, and defaults |
 | `gimp_export_selection` | Export only the selected area to a file |
 | `gimp_format_info` | Report a format's MIME types, extensions, and procedures |
+| `gimp_link_layer_new` | Link an external image file as a link layer |
+| `gimp_link_layer_get` | Report a link layer's file, MIME type, and file existence |
+| `gimp_link_layer_set_file` | Point a link layer at a different file |
+| `gimp_get_floating_selection` | Report the floating selection and its attached drawable |
+| `gimp_anchor_floating_selection` | Anchor a floating selection into its target |
+| `gimp_remove_floating_selection` | Discard a floating selection |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

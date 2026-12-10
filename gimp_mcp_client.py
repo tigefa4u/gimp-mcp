@@ -2012,6 +2012,42 @@ def gimp_format_info(format: str) -> str:
     """Report a format's MIME types, extensions, and load/export procedures."""
     return execute_cmd("format_info", {"format": format})
 
+@mcp.tool()
+def gimp_link_layer_new(image_id: int, path: str, position: int = 0) -> str:
+    """Link an external image file as a link layer (kept in sync with the file)."""
+    return execute_cmd("link_layer_new", {"image_id": image_id, "path": path,
+                                          "position": position})
+
+
+@mcp.tool()
+def gimp_link_layer_get(layer_id: int) -> str:
+    """Report a link layer's file, MIME type, and whether the file exists."""
+    return execute_cmd("link_layer_get", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_link_layer_set_file(layer_id: int, path: str) -> str:
+    """Point a link layer at a different file."""
+    return execute_cmd("link_layer_set_file", {"layer_id": layer_id, "path": path})
+
+
+@mcp.tool()
+def gimp_get_floating_selection(image_id: int) -> str:
+    """Report the image's floating selection and the drawable it is attached to."""
+    return execute_cmd("floating_sel_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_anchor_floating_selection(layer_id: int) -> str:
+    """Anchor a floating selection, merging it into the layer it is attached to."""
+    return execute_cmd("floating_sel_anchor", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_remove_floating_selection(layer_id: int) -> str:
+    """Discard a floating selection without merging it."""
+    return execute_cmd("floating_sel_remove", {"layer_id": layer_id})
+
 
 # Backward compatibility tool
 @mcp.tool()

@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **183 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **189 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -56,7 +56,8 @@ crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
 merge_visible_layers, merge_down, duplicate_image, close_image,
 open_file, save_image, export_image, export_selection, list_export_formats,
 get_export_options, format_info,
-apply_filter,
+apply_filter, link_layer_new, link_layer_get, link_layer_set_file,
+floating_sel_get, floating_sel_anchor, floating_sel_remove,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -113,9 +114,9 @@ first-class tools.
 - [ ] Set layer color tag, tattoo, composite mode/space, blend space
 - [x] Locks: alpha, content, position, visibility (`gimp_set_layer_locks`; reported per layer in `layer_info`)
 - [x] Add/remove alpha channel (`gimp_add_alpha`, `gimp_remove_alpha`)
-- [ ] Link layers (GIMP 3.2): create, set/get file, MIME type
+- [x] Link layers (GIMP 3.2): create, set/get file, MIME type (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
 - [ ] Vector layers (GIMP 3.2): create, update, fill/stroke settings, path
-- [ ] Floating selection: anchor, attach, remove, to layer
+- [x] Floating selection: get, anchor, remove (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`); promote-to-layer already happens in `gimp_paste`, and `Gimp.floating_sel_attach` is not exposed as a separate tool
 - [ ] Crop layer to selection; align layer
 - [ ] Layer thumbnail and boundary size
 - [ ] Layer filters: list/get/remove/merge, visibility, opacity, operation details
@@ -253,8 +254,8 @@ first-class tools.
 ### 13. Advanced GIMP 3.2 features
 
 - [ ] Vector layer fill/stroke/path editing
-- [ ] Link layer file/MIME handling
-- [ ] Floating selection workflows
+- [x] Link layer file/MIME handling (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
+- [x] Floating selection workflows (`gimp_get_floating_selection`, `gimp_anchor_floating_selection`, `gimp_remove_floating_selection`; paste promotes or anchors)
 - [x] Non-destructive filter stack management (add/bypass/edit/merge without baking)
 - [ ] Layer masks as editable channels
 - [ ] Color-managed export and soft proofing
@@ -275,7 +276,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 365 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 383 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -336,13 +337,15 @@ These are not GIMP features, but they block reliable coverage.
 - `Image.get_simulation_profile()`/`set_simulation_profile()` carry soft-proofing per image (`None` clears it), with `set_simulation_intent()`/`set_simulation_bpc()` alongside.
 - GIMP 3.2 exposes no file-format metadata through GI or the PDB (there is no `Gimp.FileFormat`), so MIME types and extensions come from a curated table in the server; unspecified formats report empty lists and `curated: true`.
 - `gimp-export-selection` does not exist: the tool duplicates the image, crops the copy to the selection bounds, exports it, and deletes the copy (the source image keeps its selection and dimensions).
+- `Gimp.LinkLayer.new(image, file)` takes only the file (the layer name comes from the basename), and `set_file()` returns True even for a missing path, so the tools check existence first; `get_mime_type()` is None for files GIMP does not recognise as images.
+- `Gimp.floating_sel_anchor()` merges the floating layer into the drawable it is attached to (the floating layer disappears), while `Gimp.floating_sel_to_layer()` promotes it to a normal layer (what `gimp_paste` uses); `floating_sel_remove()` discards it.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
+3. **P2**: vector layers, painting tools, popups/UI helpers, batch/help procedures (link layers and floating selections are done).
 
 ## PDB coverage appendix
 

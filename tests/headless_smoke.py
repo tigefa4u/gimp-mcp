@@ -1344,6 +1344,75 @@ def test_export_selection_and_mime(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_link_layers_and_floating(bridge, workdir):
+    section("link layers and floating selections")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    source = os.path.join(workdir, "link-source.png")
+    second = os.path.join(workdir, "link-second.png")
+    try:
+        bridge.ok("export_image", image_id=image_id, path=source)
+        bridge.ok("export_image", image_id=image_id, path=second)
+
+        linked = bridge.ok("link_layer_new", image_id=image_id, path=source)
+        check("link layer created", linked["is_link_layer"] is True
+              and linked["name"] == "link-source.png", str(linked))
+        check("link mime type", linked["mime_type"] == "image/png", str(linked["mime_type"]))
+        check("link layer inserted",
+              bridge.ok("layer_list", image_id=image_id)[0]["id"] == linked["id"])
+
+        info = bridge.ok("link_layer_get", layer_id=linked["id"])
+        check("link file reported", info["file"] == source and info["exists"] is True, str(info))
+        check("non-link layer refused", "not a link layer" in bridge.err(
+            "link_layer_get", layer_id=layer_id))
+
+        updated = bridge.ok("link_layer_set_file", layer_id=linked["id"], path=second)
+        check("link file updated", updated["updated"] is True and updated["file"] == second,
+              str(updated))
+        check("link validates the file", "File does not exist" in bridge.err(
+            "link_layer_set_file", layer_id=linked["id"], path="/nonexistent/link.png"))
+        check("link creation validates the file", "File does not exist" in bridge.err(
+            "link_layer_new", image_id=image_id, path="/nonexistent/link.png"))
+
+        layers_before_paste = len(bridge.ok("layer_list", image_id=image_id))
+        bridge.ok("select_all", image_id=image_id)
+        bridge.ok("copy", image_id=image_id, layer_id=layer_id)
+        pasted = bridge.ok("paste", layer_id=layer_id, anchor=False)
+        floating_id = pasted["pasted"][0]["id"]
+        check("paste leaves a floating selection", pasted["anchored"] is False, str(pasted))
+
+        floating = bridge.ok("floating_sel_get", image_id=image_id)
+        check("floating selection reported", floating["floating"] is not None
+              and floating["floating"]["id"] == floating_id, str(floating["floating"]))
+        check("floating selection is attached", floating["attached_to"] == layer_id,
+              str(floating["attached_to"]))
+
+        anchored = bridge.ok("floating_sel_anchor", layer_id=floating_id)
+        check("floating selection anchored", anchored["anchored"] is True, str(anchored))
+        check("no floating selection remains",
+              bridge.ok("floating_sel_get", image_id=image_id)["floating"] is None)
+        check("anchor merges into the attached layer",
+              len(bridge.ok("layer_list", image_id=image_id)) == layers_before_paste,
+              str(len(bridge.ok("layer_list", image_id=image_id))))
+
+        pasted = bridge.ok("paste", layer_id=layer_id, anchor=False)
+        floating_id = pasted["pasted"][0]["id"]
+        removed = bridge.ok("floating_sel_remove", layer_id=floating_id)
+        check("floating selection removed", removed["removed"] is True, str(removed))
+        check("remove discarded the floating layer",
+              len(bridge.ok("layer_list", image_id=image_id)) == layers_before_paste,
+              str(len(bridge.ok("layer_list", image_id=image_id))))
+        check("plain layer cannot be anchored", "not a floating selection" in bridge.err(
+            "floating_sel_anchor", layer_id=layer_id))
+        check("plain layer cannot be removed as floating", "not a floating selection" in bridge.err(
+            "floating_sel_remove", layer_id=layer_id))
+    finally:
+        for path in (source, second):
+            if os.path.exists(path):
+                os.unlink(path)
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1406,6 +1475,7 @@ def main():
         test_parasites(bridge)
         test_color_profiles(bridge, workdir)
         test_export_selection_and_mime(bridge, workdir)
+        test_link_layers_and_floating(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -217,6 +217,12 @@ class MCPServer:
             "simulation_set": self._cmd_simulation_set,
             "export_selection": self._cmd_export_selection,
             "format_info": self._cmd_format_info,
+            "link_layer_new": self._cmd_link_layer_new,
+            "link_layer_get": self._cmd_link_layer_get,
+            "link_layer_set_file": self._cmd_link_layer_set_file,
+            "floating_sel_get": self._cmd_floating_sel_get,
+            "floating_sel_anchor": self._cmd_floating_sel_anchor,
+            "floating_sel_remove": self._cmd_floating_sel_remove,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -3883,6 +3889,130 @@ class MCPServer:
                 "bpc": bool(img.get_simulation_bpc()),
             },
         }
+
+    # Link layers and floating selections ------------------------------------
+
+    def _is_link_layer(self, layer):
+        try:
+            return bool(Gimp.Item.is_link_layer(layer))
+        except Exception:
+            return False
+
+    def _cmd_link_layer_new(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path = params.get("path")
+        if not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        path = os.path.abspath(os.path.expanduser(str(path)))
+        if not os.path.exists(path):
+            return {"status": "error", "message": f"File does not exist: {path}"}
+        try:
+            layer = Gimp.LinkLayer.new(img, Gio.File.new_for_path(path))
+        except Exception as e:
+            return {"status": "error", "message": f"Could not create the link layer: {e}"}
+        if not layer:
+            return {"status": "error", "message": f"Could not link {path} (unsupported file?)"}
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        img.insert_layer(layer, None, max(0, position))
+        Gimp.displays_flush()
+        result = self._layer_info(layer)
+        result.update({"file": layer.get_file().get_path(),
+                       "mime_type": layer.get_mime_type(),
+                       "is_link_layer": True})
+        return {"status": "success", "result": result}
+
+    def _cmd_link_layer_get(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if not self._is_link_layer(layer):
+            return {"status": "error", "message": f"Layer {layer.get_id()} is not a link layer"}
+        gfile = layer.get_file()
+        path = gfile.get_path() if gfile else None
+        return {
+            "status": "success",
+            "result": {
+                "layer_id": layer.get_id(),
+                "name": layer.get_name(),
+                "file": path,
+                "exists": bool(path and os.path.exists(path)),
+                "mime_type": layer.get_mime_type(),
+            },
+        }
+
+    def _cmd_link_layer_set_file(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if not self._is_link_layer(layer):
+            return {"status": "error", "message": f"Layer {layer.get_id()} is not a link layer"}
+        path = params.get("path")
+        if not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        path = os.path.abspath(os.path.expanduser(str(path)))
+        if not os.path.exists(path):
+            return {"status": "error", "message": f"File does not exist: {path}"}
+        ok = layer.set_file(Gio.File.new_for_path(path))
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "updated": bool(ok),
+                "file": layer.get_file().get_path() if layer.get_file() else None,
+                "mime_type": layer.get_mime_type(),
+            },
+        }
+
+    def _cmd_floating_sel_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        floating = img.get_floating_sel()
+        attached = img.floating_sel_attached_to()
+        return {
+            "status": "success",
+            "result": {
+                "image_id": img.get_id(),
+                "floating": self._layer_info(floating) if floating else None,
+                "attached_to": attached.get_id() if attached else None,
+            },
+        }
+
+    def _cmd_floating_sel_anchor(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if not layer.is_floating_sel():
+            return {"status": "error",
+                    "message": f"Layer {layer.get_id()} is not a floating selection"}
+        ok = Gimp.floating_sel_anchor(layer)
+        if not ok:
+            return {"status": "error", "message": "Anchoring the floating selection failed"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"anchored": True, "layer_id": layer.get_id(),
+                       "name": layer.get_name()},
+        }
+
+    def _cmd_floating_sel_remove(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if not layer.is_floating_sel():
+            return {"status": "error",
+                    "message": f"Layer {layer.get_id()} is not a floating selection"}
+        layer_id = layer.get_id()
+        ok = Gimp.floating_sel_remove(layer)
+        if not ok:
+            return {"status": "error", "message": "Removing the floating selection failed"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"removed": True, "layer_id": layer_id}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

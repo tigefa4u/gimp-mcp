@@ -209,6 +209,12 @@ class MCPServer:
             "parasite_get": self._cmd_parasite_get,
             "parasite_list": self._cmd_parasite_list,
             "parasite_delete": self._cmd_parasite_delete,
+            "color_profile_get": self._cmd_color_profile_get,
+            "color_profile_set": self._cmd_color_profile_set,
+            "color_profile_convert": self._cmd_color_profile_convert,
+            "color_profile_export": self._cmd_color_profile_export,
+            "simulation_get": self._cmd_simulation_get,
+            "simulation_set": self._cmd_simulation_set,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -3681,6 +3687,195 @@ class MCPServer:
         detached = target.detach_parasite(str(name))
         Gimp.displays_flush()
         return {"status": "success", "result": {"detached": bool(detached), "name": name}}
+
+    # Colour management -----------------------------------------------------
+
+    def _color_intent(self, value, default="PERCEPTUAL"):
+        if value is None:
+            value = default
+        if isinstance(value, int):
+            return value
+        name = str(value).upper().replace("-", "_").replace(" ", "_")
+        try:
+            return int(getattr(Gimp.ColorRenderingIntent, name))
+        except AttributeError:
+            raise ValueError(
+                f"Unknown intent {value}; use PERCEPTUAL, RELATIVE_COLORIMETRIC, "
+                "SATURATION, or ABSOLUTE_COLORIMETRIC")
+
+    def _builtin_profile(self, name):
+        key = str(name).lower().replace("-", "").replace("_", "")
+        if key in ("srgb", "rgbsrgb"):
+            return Gimp.ColorProfile.new_rgb_srgb()
+        if key == "adobe":
+            return Gimp.ColorProfile.new_rgb_adobe()
+        if key in ("linear", "srgblinear", "rgbsrgblinear"):
+            return Gimp.ColorProfile.new_rgb_srgb_linear()
+        raise ValueError("Unknown builtin profile; use srgb, adobe, or linear")
+
+    def _color_profile_info(self, profile, include_icc=False):
+        if profile is None:
+            return None
+        icc = Gimp.ColorProfile.get_icc_profile(profile) or b""
+        info = {
+            "label": Gimp.ColorProfile.get_label(profile),
+            "description": Gimp.ColorProfile.get_description(profile),
+            "icc_size": len(icc),
+        }
+        for field, getter in (("space", "get_space"), ("format", "get_format")):
+            try:
+                value = getattr(Gimp.ColorProfile, getter)(profile)
+                info[field] = getattr(value, "name", str(value))
+            except Exception:
+                pass
+        if include_icc:
+            info["icc_base64"] = base64.b64encode(icc).decode("ascii")
+        return info
+
+    def _cmd_color_profile_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        include_icc = bool(params.get("include_icc", False))
+        embedded = img.get_color_profile()
+        effective = img.get_effective_color_profile()
+        return {
+            "status": "success",
+            "result": {
+                "image_id": img.get_id(),
+                "embedded": self._color_profile_info(embedded, include_icc),
+                "effective": self._color_profile_info(effective, include_icc),
+            },
+        }
+
+    def _cmd_color_profile_set(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            if params.get("clear"):
+                ok = img.set_color_profile(None)
+            elif params.get("path"):
+                path = str(params["path"])
+                if not os.path.exists(path):
+                    return {"status": "error", "message": f"File not found: {path}"}
+                ok = img.set_color_profile_from_file(Gio.File.new_for_path(path))
+            elif params.get("builtin"):
+                ok = img.set_color_profile(self._builtin_profile(params["builtin"]))
+            else:
+                return {"status": "error", "message": "Provide 'path', 'builtin', or 'clear'"}
+        except (ValueError, TypeError) as e:
+            return {"status": "error", "message": str(e)}
+        if not ok:
+            return {"status": "error", "message": "Assigning the colour profile failed"}
+        return {
+            "status": "success",
+            "result": {
+                "assigned": True,
+                "embedded": self._color_profile_info(img.get_color_profile()),
+                "effective": self._color_profile_info(img.get_effective_color_profile()),
+            },
+        }
+
+    def _cmd_color_profile_convert(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            intent = self._color_intent(params.get("intent"))
+            bpc = bool(params.get("bpc", True))
+            if params.get("path"):
+                path = str(params["path"])
+                if not os.path.exists(path):
+                    return {"status": "error", "message": f"File not found: {path}"}
+                ok = img.convert_color_profile_from_file(Gio.File.new_for_path(path), intent, bpc)
+            elif params.get("builtin"):
+                ok = img.convert_color_profile(self._builtin_profile(params["builtin"]), intent, bpc)
+            else:
+                return {"status": "error", "message": "Provide 'path' or 'builtin'"}
+        except (ValueError, TypeError) as e:
+            return {"status": "error", "message": str(e)}
+        if not ok:
+            return {"status": "error", "message": "Colour conversion failed"}
+        return {
+            "status": "success",
+            "result": {
+                "converted": True,
+                "embedded": self._color_profile_info(img.get_color_profile()),
+                "effective": self._color_profile_info(img.get_effective_color_profile()),
+            },
+        }
+
+    def _cmd_color_profile_export(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path = params.get("path")
+        if not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        profile = img.get_effective_color_profile() if params.get("effective", True) \
+            else img.get_color_profile()
+        if profile is None:
+            return {"status": "error", "message": "Image has no embedded colour profile"}
+        icc = Gimp.ColorProfile.get_icc_profile(profile) or b""
+        if not icc:
+            return {"status": "error", "message": "Profile has no ICC data"}
+        with open(str(path), "wb") as fh:
+            fh.write(icc)
+        return {
+            "status": "success",
+            "result": {
+                "path": str(path),
+                "size": len(icc),
+                "label": Gimp.ColorProfile.get_label(profile),
+            },
+        }
+
+    def _cmd_simulation_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        intent = img.get_simulation_intent()
+        return {
+            "status": "success",
+            "result": {
+                "image_id": img.get_id(),
+                "profile": self._color_profile_info(img.get_simulation_profile()),
+                "intent": getattr(intent, "name", str(intent)),
+                "bpc": bool(img.get_simulation_bpc()),
+            },
+        }
+
+    def _cmd_simulation_set(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            if params.get("clear"):
+                img.set_simulation_profile(None)
+            elif params.get("path"):
+                path = str(params["path"])
+                if not os.path.exists(path):
+                    return {"status": "error", "message": f"File not found: {path}"}
+                img.set_simulation_profile_from_file(Gio.File.new_for_path(path))
+            elif params.get("builtin"):
+                img.set_simulation_profile(self._builtin_profile(params["builtin"]))
+            if params.get("intent") is not None:
+                img.set_simulation_intent(self._color_intent(params["intent"]))
+            if params.get("bpc") is not None:
+                img.set_simulation_bpc(bool(params["bpc"]))
+        except (ValueError, TypeError) as e:
+            return {"status": "error", "message": str(e)}
+        intent = img.get_simulation_intent()
+        return {
+            "status": "success",
+            "result": {
+                "image_id": img.get_id(),
+                "profile": self._color_profile_info(img.get_simulation_profile()),
+                "intent": getattr(intent, "name", str(intent)),
+                "bpc": bool(img.get_simulation_bpc()),
+            },
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

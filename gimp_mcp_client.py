@@ -1935,6 +1935,67 @@ def gimp_delete_parasite(name: str, image_id: Optional[int] = None, layer_id: Op
     return execute_cmd("parasite_delete", _parasite_params(name, image_id, layer_id))
 
 
+@mcp.tool()
+def gimp_get_color_profile(image_id: int, include_icc: bool = False) -> str:
+    """Report the embedded and effective colour profiles of an image."""
+    return execute_cmd("color_profile_get", {"image_id": image_id, "include_icc": include_icc})
+
+
+@mcp.tool()
+def gimp_set_color_profile(image_id: int, path: Optional[str] = None,
+                           builtin: Optional[str] = None, clear: bool = False) -> str:
+    """Assign an ICC profile from a file or builtin (srgb/adobe/linear) without converting."""
+    params = {"image_id": image_id, "clear": clear}
+    if path is not None:
+        params["path"] = path
+    if builtin is not None:
+        params["builtin"] = builtin
+    return execute_cmd("color_profile_set", params)
+
+
+@mcp.tool()
+def gimp_convert_color_profile(image_id: int, path: Optional[str] = None,
+                               builtin: Optional[str] = None, intent: str = "PERCEPTUAL",
+                               bpc: bool = True) -> str:
+    """Convert pixels to another colour profile with a rendering intent."""
+    params = {"image_id": image_id, "intent": intent, "bpc": bpc}
+    if path is not None:
+        params["path"] = path
+    if builtin is not None:
+        params["builtin"] = builtin
+    return execute_cmd("color_profile_convert", params)
+
+
+@mcp.tool()
+def gimp_export_color_profile(image_id: int, path: str, effective: bool = True) -> str:
+    """Write an image's ICC profile to a file (effective profile by default)."""
+    return execute_cmd("color_profile_export", {"image_id": image_id, "path": path,
+                                                "effective": effective})
+
+
+@mcp.tool()
+def gimp_get_simulation(image_id: int) -> str:
+    """Report the image's soft-proof simulation profile, intent, and BPC flag."""
+    return execute_cmd("simulation_get", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_simulation(image_id: int, path: Optional[str] = None, builtin: Optional[str] = None,
+                        clear: bool = False, intent: Optional[str] = None,
+                        bpc: Optional[bool] = None) -> str:
+    """Set the soft-proof simulation (profile, intent, black-point compensation)."""
+    params = {"image_id": image_id, "clear": clear}
+    if path is not None:
+        params["path"] = path
+    if builtin is not None:
+        params["builtin"] = builtin
+    if intent is not None:
+        params["intent"] = intent
+    if bpc is not None:
+        params["bpc"] = bpc
+    return execute_cmd("simulation_set", params)
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

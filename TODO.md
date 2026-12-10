@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **175 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **181 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -44,6 +44,8 @@ selected_layers_get, selected_layers_set,
 list_load_formats, load_layer, load_layers, save_xcf,
 image_file_get, image_metadata_get, image_comment_set,
 parasite_set, parasite_get, parasite_list, parasite_delete,
+color_profile_get, color_profile_set, color_profile_convert, color_profile_export,
+simulation_get, simulation_set,
 list_filters, list_filter_operations, filter_options, filter_add,
 filter_remove, filter_set_visible, filter_set_properties, filter_merge,
 select_polygon, select_freehand, select_foreground, select_rectangle,
@@ -79,7 +81,8 @@ first-class tools.
 - [x] Convert color mode: RGB, grayscale, indexed (`gimp_convert_image_mode`)
 - [x] Set precision (`gimp_set_image_precision`)
 - [ ] Dither matrix (`gimp-image-convert-set-dither-matrix`)
-- [ ] Assign/convert color profile; soft-proofing and out-of-gamut settings
+- [x] Assign/convert colour profile from a file or builtin (`gimp_set_color_profile`, `gimp_convert_color_profile`, `gimp_export_color_profile`, `gimp_get_color_profile`)
+- [x] Soft-proof simulation profile, intent, and black-point compensation (`gimp_get_simulation`, `gimp_set_simulation`)
 - [x] Exported-file lookup (`gimp_get_image_file`)
 - [x] Parasites: attach/read/list/detach on images and items (`gimp_set_parasite`, `gimp_get_parasite`, `gimp_list_parasites`, `gimp_delete_parasite`; data as text, signed byte list, or base64)
 - [x] Image thumbnails as base64 PNG (`gimp_get_image_thumbnail`, GdkPixbuf)
@@ -232,8 +235,8 @@ first-class tools.
 
 - [x] Attach/detach/list parasites on image/item/drawable (`gimp_set_parasite`, `gimp_get_parasite`, `gimp_list_parasites`, `gimp_delete_parasite`)
 - [ ] Metadata load/save/find
-- [ ] Color profile assign/convert
-- [ ] Soft-proofing, black-point compensation, out-of-gamut, simulate paper/ink
+- [x] Colour profile assign/convert (`gimp_set_color_profile`, `gimp_convert_color_profile`, `gimp_get_color_profile`, `gimp_export_color_profile`)
+- [ ] Simulate paper/ink and an out-of-gamut probe (`Gimp.color_is_out_of_gamut` needs a Babl space); simulation profile/intent/BPC are done
 - [ ] Dither matrix and precision conversion helpers
 
 ### 12. Undo, display, progress, and UI
@@ -271,7 +274,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 335 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 353 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -327,12 +330,15 @@ These are not GIMP features, but they block reliable coverage.
 - GIMP 3.2 has no `gimp-buffer-list` and no `gimp-edit-paste-as-new-layer`: list buffers with `Gimp.buffers_get_name_list()`, and paste-as-new-layer is the normal `paste` (a paste creates a layer).
 - `Gimp.Parasite.new(name, flags, data)` takes a **signed** byte list: values above 127 overflow, so the handler maps bytes to -128..127 on write and back to 0..255 on read. Flags are plain ints (`Gimp.PARASITE_PERSISTENT` = 1, `Gimp.PARASITE_UNDOABLE` = 2); there is no `Gimp.ParasiteFlags` enum.
 - `Image.detach_parasite()` returns True even for a missing name and `get_parasite()` returns None, so the tools check `get_parasite_list()` first to report unknown parasites.
+- Assigning GIMP's built-in sRGB profile does not create an embedded profile (`get_color_profile()` stays None); only a non-default profile such as Adobe RGB is stored. The tools report the effective profile separately.
+- Profile setters take a `Gio.File`, not a path string, and `Gimp.ColorProfile.new_from_file` does too; `Gimp.export_color_profile` is a 0-argument plug-in callback, so exporting writes `get_icc_profile()` bytes instead. The returned ICC blob has its `acsp` signature at offset 36, not 0.
+- `Image.get_simulation_profile()`/`set_simulation_profile()` carry soft-proofing per image (`None` clears it), with `set_simulation_intent()`/`set_simulation_bpc()` alongside.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: colour profiles, export-selection and MIME mapping (layer groups, locks, clipboard/buffers, and parasites are done).
+2. **P1**: export-selection and MIME mapping (layer groups, locks, clipboard/buffers, parasites, and colour profiles are done).
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

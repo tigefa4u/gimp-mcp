@@ -258,6 +258,12 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_get_parasite` | Read a parasite's flags and data (bytes, base64, UTF-8 text) |
 | `gimp_list_parasites` | List parasites on an image or item |
 | `gimp_delete_parasite` | Detach a parasite |
+| `gimp_get_color_profile` | Report embedded and effective colour profiles |
+| `gimp_set_color_profile` | Assign an ICC profile from a file or builtin (srgb/adobe/linear) |
+| `gimp_convert_color_profile` | Convert pixels to another profile with an intent and BPC |
+| `gimp_export_color_profile` | Write an image's ICC profile to a file |
+| `gimp_get_simulation` | Report the soft-proof simulation profile, intent, and BPC |
+| `gimp_set_simulation` | Set or clear the soft-proof simulation |
 | `gimp_copy` | Copy a layer selection (or the whole visible image) to the clipboard |
 | `gimp_cut` | Cut the selection out of a layer into the clipboard |
 | `gimp_paste` | Paste the clipboard as a new layer, anchored by default |

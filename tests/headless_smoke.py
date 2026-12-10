@@ -1235,6 +1235,66 @@ def test_parasites(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_color_profiles(bridge, workdir):
+    section("colour profiles and soft proofing")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id = own["image_id"]
+    icc_path = os.path.join(workdir, "smoke-srgb.icc")
+    try:
+        profile = bridge.ok("color_profile_get", image_id=image_id)
+        check("image starts without embedded profile", profile["embedded"] is None, str(profile["embedded"]))
+        check("effective profile is sRGB", "sRGB" in profile["effective"]["label"], str(profile["effective"]))
+
+        exported = bridge.ok("color_profile_export", image_id=image_id, path=icc_path)
+        check("profile exported", exported["size"] > 0 and os.path.exists(icc_path), str(exported))
+        header = open(icc_path, "rb").read(40)
+        check("exported profile is ICC", header[36:40] == b"acsp" and
+              int.from_bytes(header[:4], "big") == exported["size"], str(header[36:40]))
+
+        converted = bridge.ok("color_profile_convert", image_id=image_id, builtin="adobe",
+                              intent="RELATIVE_COLORIMETRIC", bpc=True)
+        check("converted to Adobe RGB", "Adobe" in converted["effective"]["label"],
+              str(converted["effective"]["label"]))
+        adobe_path = os.path.join(workdir, "smoke-adobe.icc")
+        bridge.ok("color_profile_export", image_id=image_id, path=adobe_path)
+
+        assigned = bridge.ok("color_profile_set", image_id=image_id, path=adobe_path)
+        check("profile assigned from file", assigned["embedded"] is not None
+              and "Adobe" in assigned["embedded"]["label"], str(assigned["embedded"]))
+        check("assign validates the file", "File not found" in bridge.err(
+            "color_profile_set", image_id=image_id, path="/nonexistent/smoke.icc"))
+        check("assign needs a source", "Provide 'path', 'builtin', or 'clear'" in bridge.err(
+            "color_profile_set", image_id=image_id))
+
+        cleared = bridge.ok("color_profile_set", image_id=image_id, clear=True)
+        check("profile cleared", cleared["embedded"] is None, str(cleared["embedded"]))
+        builtin = bridge.ok("color_profile_set", image_id=image_id, builtin="srgb")
+        check("built-in sRGB is not stored as embedded", builtin["embedded"] is None,
+              str(builtin["embedded"]))
+        check("unknown intent refused", "Unknown intent" in bridge.err(
+            "color_profile_convert", image_id=image_id, builtin="adobe", intent="BOGUS"))
+        check("unknown builtin refused", "Unknown builtin" in bridge.err(
+            "color_profile_convert", image_id=image_id, builtin="bogus"))
+
+        simulation = bridge.ok("simulation_get", image_id=image_id)
+        check("no simulation by default", simulation["profile"] is None, str(simulation["profile"]))
+        enabled = bridge.ok("simulation_set", image_id=image_id, builtin="srgb",
+                            intent="PERCEPTUAL", bpc=True)
+        check("simulation profile set", enabled["profile"] is not None
+              and "sRGB" in enabled["profile"]["label"], str(enabled["profile"]))
+        check("simulation intent set", enabled["intent"] == "PERCEPTUAL", str(enabled["intent"]))
+        check("simulation bpc set", enabled["bpc"] is True, str(enabled["bpc"]))
+        check("simulation cleared",
+              bridge.ok("simulation_set", image_id=image_id, clear=True)["profile"] is None)
+        check("simulation validates file", "File not found" in bridge.err(
+            "simulation_set", image_id=image_id, path="/nonexistent/smoke.icc"))
+    finally:
+        for path in (icc_path, os.path.join(workdir, "smoke-adobe.icc")):
+            if os.path.exists(path):
+                os.unlink(path)
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1295,6 +1355,7 @@ def main():
         test_groups_and_locks(bridge)
         test_clipboard_and_buffers(bridge)
         test_parasites(bridge)
+        test_color_profiles(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

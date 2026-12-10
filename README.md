@@ -331,6 +331,9 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_transform_2d` | Scale/rotate a layer about a source point |
 | `gimp_transform_perspective` | Apply a perspective transform from 4 corner pairs |
 | `gimp_set_tattoo` | Set an item's permanent tattoo identifier |
+| `gimp_selection_sharpen` | Sharpen the selection mask (drop anti-aliasing) |
+| `gimp_selection_flood` | Fill holes in the selection mask |
+| `gimp_set_dither_matrix` | Set/reset the dither matrix for indexed conversions |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

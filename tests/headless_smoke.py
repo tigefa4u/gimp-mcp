@@ -1863,6 +1863,35 @@ def test_item_transforms(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_selection_helpers_and_dither(bridge):
+    section("selection sharpen/flood and dither matrix")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        check("sharpen needs a selection", "Selection is empty" in bridge.err(
+            "selection_sharpen", image_id=image_id))
+        bridge.ok("select_rectangle", image_id=image_id, x=5, y=5, width=15, height=15)
+        check("selection sharpened", bridge.ok(
+            "selection_sharpen", image_id=image_id)["sharpened"] is True)
+        bridge.ok("select_rectangle", image_id=image_id, x=20, y=5, width=15, height=15,
+                  operation="ADD")
+        bridge.ok("select_rectangle", image_id=image_id, x=24, y=9, width=6, height=6,
+                  operation="SUBTRACT")
+        check("selection flooded", bridge.ok(
+            "selection_flood", image_id=image_id)["flooded"] is True)
+
+        applied = bridge.ok("set_dither_matrix", width=2, height=2, matrix=[1, 2, 3, 4])
+        check("dither matrix set", applied["width"] == 2 and applied["values"] == 4, str(applied))
+        check("dither count validated", "needs width*height" in bridge.err(
+            "set_dither_matrix", width=2, height=2, matrix=[1, 2, 3]))
+        check("dither range validated", "between 1 and 255" in bridge.err(
+            "set_dither_matrix", width=1, height=1, matrix=[0]))
+        reset = bridge.ok("set_dither_matrix", width=0, height=0)
+        check("dither matrix reset", reset["reset"] is True, str(reset))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1935,6 +1964,7 @@ def main():
         test_layer_helpers(bridge)
         test_context_options(bridge)
         test_item_transforms(bridge)
+        test_selection_helpers_and_dither(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -266,6 +266,9 @@ class MCPServer:
             "transform_2d": self._cmd_transform_2d,
             "transform_perspective": self._cmd_transform_perspective,
             "set_tattoo": self._cmd_set_tattoo,
+            "selection_sharpen": self._cmd_selection_sharpen,
+            "selection_flood": self._cmd_selection_flood,
+            "set_dither_matrix": self._cmd_set_dither_matrix,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5228,6 +5231,71 @@ class MCPServer:
         if not item.set_tattoo(tattoo):
             return {"status": "error", "message": "Could not set the tattoo"}
         return {"status": "success", "result": {"item_id": item.get_id(), "tattoo": item.get_tattoo()}}
+
+    # Selection helpers and dithering ----------------------------------------
+
+    def _cmd_selection_sharpen(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if Gimp.Selection.is_empty(img):
+            return {"status": "error", "message": "Selection is empty"}
+        try:
+            self._pdb_run("gimp-selection-sharpen", image=img)
+        except Exception as e:
+            return {"status": "error", "message": f"Selection sharpen failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"sharpened": True, "image_id": img.get_id()}}
+
+    def _cmd_selection_flood(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if Gimp.Selection.is_empty(img):
+            return {"status": "error", "message": "Selection is empty"}
+        try:
+            self._pdb_run("gimp-selection-flood", image=img)
+        except Exception as e:
+            return {"status": "error", "message": f"Selection flood failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"flooded": True, "image_id": img.get_id()}}
+
+    def _cmd_set_dither_matrix(self, params):
+        try:
+            width = int(params.get("width", 0))
+            height = int(params.get("height", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        matrix = params.get("matrix") or []
+        if width == 0 or height == 0:
+            if matrix:
+                return {"status": "error",
+                        "message": "matrix must be empty when width or height is 0 (reset)"}
+            data = b""
+            values = []
+        else:
+            if width < 1 or height < 1:
+                return {"status": "error", "message": "width and height must not be negative"}
+            if not isinstance(matrix, list) or len(matrix) != width * height:
+                return {"status": "error",
+                        "message": f"matrix needs width*height ({width * height}) values"}
+            try:
+                values = [int(value) for value in matrix]
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "matrix values must be integers"}
+            if any(value < 1 or value > 255 for value in values):
+                return {"status": "error", "message": "matrix values must be between 1 and 255"}
+            data = bytes(values)
+        try:
+            self._pdb_run("gimp-image-convert-set-dither-matrix", width=width, height=height,
+                          matrix=GLib.Bytes.new(data))
+        except Exception as e:
+            return {"status": "error", "message": f"Could not set the dither matrix: {e}"}
+        return {
+            "status": "success",
+            "result": {"width": width, "height": height, "values": len(values),
+                       "reset": width == 0 or height == 0},
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

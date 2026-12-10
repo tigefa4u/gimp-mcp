@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **232 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **235 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -69,6 +69,7 @@ layer_from_visible, layer_from_drawable, layer_thumbnail, layer_bounds,
 selection_translate, align_layer,
 paint_method, line_dash, transform_options, dynamics,
 transform_shear, transform_matrix, transform_2d, transform_perspective, set_tattoo,
+selection_sharpen, selection_flood, set_dither_matrix,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -93,7 +94,7 @@ first-class tools.
 - [x] Resize image to layers/content (`gimp_resize_image_to_layers`)
 - [x] Convert color mode: RGB, grayscale, indexed (`gimp_convert_image_mode`)
 - [x] Set precision (`gimp_set_image_precision`)
-- [ ] Dither matrix (`gimp-image-convert-set-dither-matrix`)
+- [x] Dither matrix (`gimp_set_dither_matrix`; values 1-255, 0×0 resets)
 - [x] Assign/convert colour profile from a file or builtin (`gimp_set_color_profile`, `gimp_convert_color_profile`, `gimp_export_color_profile`, `gimp_get_color_profile`)
 - [x] Soft-proof simulation profile, intent, and black-point compensation (`gimp_get_simulation`, `gimp_set_simulation`)
 - [x] Exported-file lookup (`gimp_get_image_file`)
@@ -153,7 +154,7 @@ first-class tools.
 - [x] Rectangle, ellipse, and rounded rectangle selection
 - [x] Select all, select by color, and contiguous/fuzzy select
 - [x] Grow, shrink, border, and feather selection
-- [ ] Sharpen and flood selection (`gimp-selection-sharpen`, `gimp-selection-flood`)
+- [x] Sharpen and flood selection (`gimp_selection_sharpen`, `gimp_selection_flood`)
 - [x] Save/load selection to channel (`gimp_save_selection_to_channel`, `gimp_channel_to_selection`)
 - [x] Selection from a channel; channel from a selection
 - [ ] Selection to path; path to selection
@@ -250,7 +251,7 @@ first-class tools.
 - [ ] Metadata load/save/find
 - [x] Colour profile assign/convert (`gimp_set_color_profile`, `gimp_convert_color_profile`, `gimp_get_color_profile`, `gimp_export_color_profile`)
 - [ ] Simulate paper/ink and an out-of-gamut probe (`Gimp.color_is_out_of_gamut` needs a Babl space); simulation profile/intent/BPC are done
-- [ ] Dither matrix and precision conversion helpers
+- [x] Dither matrix (`gimp_set_dither_matrix`) and precision conversion (`gimp_set_image_precision`)
 
 ### 12. Undo, display, progress, and UI
 
@@ -287,7 +288,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 515 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 522 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -360,13 +361,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.Layer.new_from_visible(image, dest_image, name)` merges the visible projection into a new layer; `new_from_drawable(drawable, dest_image)` copies any drawable. `Drawable.mask_bounds()` reports `non_empty: False` with a full-size box for a fully opaque layer, so `gimp_get_layer_bounds` passes it through as `content_bounds` rather than treating it as empty. There is no drawable crop and `Layer.resize()` only reshapes the box; alignment is computed from the canvas size because `plug-in-align-layers` takes an unconstructable drawables array.
 - `context_list_paint_methods()` returns `(ok, names)`, `context_get_line_dash_pattern()` returns `(ok, dashes)`, and `context_set_paint_method()` returns `False` for an unknown name (validated against the list). `context_set_paint_fade_repeat()` takes a `Gimp.RepeatMode` (NONE/SAWTOOTH/TRIANGULAR/TRUNCATE), not a number.
 - Item transforms are GI methods with fixed signatures: `transform_shear(OrientationType, magnitude)`, `transform_matrix(9 coeffs)`, `transform_2d(source_x, source_y, scale_x, scale_y, angle, dest_x, dest_y)`, `transform_perspective(x0,y0,…,x3,y3)`. They return the transformed item (the same layer id in practice) and must be refused while a selection is active, or GIMP turns the selection into a floating selection. `set_tattoo` takes a positive int; tattoos are permanent per item.
+- `gimp-image-convert-set-dither-matrix` has no image argument: it sets a plug-in-process-wide matrix used by later indexed conversions. The matrix travels as `GBytes` (built with `GLib.Bytes.new`), values must be 1-255, and a 0x0 size with no matrix resets the default. Selection sharpen/flood need a non-empty selection.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, and item transforms are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, and selection helpers are done).
 
 ## PDB coverage appendix
 

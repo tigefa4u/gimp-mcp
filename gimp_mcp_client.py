@@ -2422,6 +2422,26 @@ def gimp_set_tattoo(layer_id: int, tattoo: int) -> str:
     """Set an item's permanent tattoo (a positive integer identifier)."""
     return execute_cmd("set_tattoo", {"layer_id": layer_id, "tattoo": tattoo})
 
+@mcp.tool()
+def gimp_selection_sharpen(image_id: int) -> str:
+    """Sharpen the selection mask, removing its anti-aliasing."""
+    return execute_cmd("selection_sharpen", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_selection_flood(image_id: int) -> str:
+    """Fill holes in the selection mask."""
+    return execute_cmd("selection_flood", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_set_dither_matrix(width: int, height: int, matrix: Optional[list] = None) -> str:
+    """Set the dither matrix used when converting to indexed mode (0,0 resets)."""
+    params = {"width": width, "height": height}
+    if matrix is not None:
+        params["matrix"] = matrix
+    return execute_cmd("set_dither_matrix", params)
+
 
 # Backward compatibility tool
 @mcp.tool()

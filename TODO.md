@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **227 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **232 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -68,6 +68,7 @@ palette_create, palette_rename, palette_delete, resource_rename, resource_delete
 layer_from_visible, layer_from_drawable, layer_thumbnail, layer_bounds,
 selection_translate, align_layer,
 paint_method, line_dash, transform_options, dynamics,
+transform_shear, transform_matrix, transform_2d, transform_perspective, set_tattoo,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -111,7 +112,7 @@ first-class tools.
 - [x] Scale layer (`gimp-layer-scale`)
 - [x] Resize layer / resize to image size (`gimp-layer-resize`, `gimp-layer-resize-to-image-size`)
 - [x] Rotate/flip/offset layer (`gimp-item-transform-rotate-simple`, `-flip-simple`, `gimp-drawable-offset`)
-- [ ] Shear layer and matrix/2D/perspective transforms (`gimp-item-transform-*`)
+- [x] Shear, matrix, 2D, and perspective transforms (`gimp_transform_shear`, `gimp_transform_matrix`, `gimp_transform_2d`, `gimp_transform_perspective`); they refuse an active selection like flip/rotate
 - [x] Layer masks: create, add, remove, apply or discard
 - [x] Edit/show layer masks (`gimp_set_mask_editing`, `gimp_set_mask_visibility`)
 - [x] Mask from channel: compose `gimp_channel_to_selection` + `gimp_add_layer_mask(mask_type="SELECTION")` — GIMP 3.2 has no direct channel→mask call (`gimp-layer-create-mask` takes only the mask type)
@@ -121,7 +122,7 @@ first-class tools.
 - [x] Merge down (merge a layer into the one below)
 - [x] Merge group (`gimp_merge_group`; the image's other layers are kept)
 - [x] Set layer name
-- [ ] Set layer color tag, tattoo, composite mode/space, blend space
+- [ ] Set layer color tag, composite mode/space, blend space (tattoo is done via `gimp_set_tattoo`)
 - [x] Locks: alpha, content, position, visibility (`gimp_set_layer_locks`; reported per layer in `layer_info`)
 - [x] Add/remove alpha channel (`gimp_add_alpha`, `gimp_remove_alpha`)
 - [x] Link layers (GIMP 3.2): create, set/get file, MIME type (`gimp_link_layer_new`, `gimp_link_layer_get`, `gimp_link_layer_set_file`)
@@ -286,7 +287,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 504 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 515 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -358,13 +359,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.Palette.new(name)` auto-suffixes a duplicate name (`#1`), so the tools return the actual name. Built-in resources refuse `rename()`/`delete()` with `False` rather than raising, which the tools report as read-only.
 - `Gimp.Layer.new_from_visible(image, dest_image, name)` merges the visible projection into a new layer; `new_from_drawable(drawable, dest_image)` copies any drawable. `Drawable.mask_bounds()` reports `non_empty: False` with a full-size box for a fully opaque layer, so `gimp_get_layer_bounds` passes it through as `content_bounds` rather than treating it as empty. There is no drawable crop and `Layer.resize()` only reshapes the box; alignment is computed from the canvas size because `plug-in-align-layers` takes an unconstructable drawables array.
 - `context_list_paint_methods()` returns `(ok, names)`, `context_get_line_dash_pattern()` returns `(ok, dashes)`, and `context_set_paint_method()` returns `False` for an unknown name (validated against the list). `context_set_paint_fade_repeat()` takes a `Gimp.RepeatMode` (NONE/SAWTOOTH/TRIANGULAR/TRUNCATE), not a number.
+- Item transforms are GI methods with fixed signatures: `transform_shear(OrientationType, magnitude)`, `transform_matrix(9 coeffs)`, `transform_2d(source_x, source_y, scale_x, scale_y, angle, dest_x, dest_y)`, `transform_perspective(x0,y0,…,x3,y3)`. They return the transformed item (the same layer id in practice) and must be refused while a selection is active, or GIMP turns the selection into a floating selection. `set_tattoo` takes a positive int; tattoos are permanent per item.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, and context options are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, and item transforms are done).
 
 ## PDB coverage appendix
 

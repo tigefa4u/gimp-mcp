@@ -326,6 +326,11 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_line_dash` | Get or set the line dash pattern and offset |
 | `gimp_transform_options` | Get or set transform direction and resize mode |
 | `gimp_dynamics` | Get or set brush dynamics and paint fade options |
+| `gimp_transform_shear` | Shear a layer horizontally or vertically |
+| `gimp_transform_matrix` | Apply a 3×3 transform matrix to a layer |
+| `gimp_transform_2d` | Scale/rotate a layer about a source point |
+| `gimp_transform_perspective` | Apply a perspective transform from 4 corner pairs |
+| `gimp_set_tattoo` | Set an item's permanent tattoo identifier |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

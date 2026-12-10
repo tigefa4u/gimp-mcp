@@ -1819,6 +1819,50 @@ def test_context_options(bridge):
         bridge.ok("dynamics", emulate=False, fade_length=100.0, fade_repeat="NONE")
 
 
+def test_item_transforms(bridge):
+    section("shear, matrix, 2D, and perspective transforms")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        sheared = bridge.ok("transform_shear", layer_id=layer_id, magnitude=0.2,
+                            shear_type="HORIZONTAL")
+        check("shear applied", sheared["transformed"] is True
+              and sheared["result_item_id"] is not None, str(sheared))
+        check("shear type validated", "shear_type must be" in bridge.err(
+            "transform_shear", layer_id=layer_id, magnitude=0.2, shear_type="DIAGONAL"))
+
+        identity = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        matrix = bridge.ok("transform_matrix", layer_id=layer_id, coeffs=identity)
+        check("identity matrix applied", matrix["transformed"] is True, str(matrix))
+        check("matrix needs 9 coefficients", "9 numbers" in bridge.err(
+            "transform_matrix", layer_id=layer_id, coeffs=[1.0, 0.0]))
+
+        two_d = bridge.ok("transform_2d", layer_id=layer_id, source_x=10.0, source_y=10.0,
+                          scale_x=1.0, scale_y=1.0, angle=0.0, dest_x=10.0, dest_y=10.0)
+        check("2D transform applied", two_d["transformed"] is True, str(two_d))
+        check("2D scale validated", "must not be zero" in bridge.err(
+            "transform_2d", layer_id=layer_id, source_x=0, source_y=0, scale_x=0,
+            scale_y=1, angle=0, dest_x=0, dest_y=0))
+
+        corners = [0.0, 0.0, 40.0, 0.0, 40.0, 30.0, 0.0, 30.0]
+        perspective = bridge.ok("transform_perspective", layer_id=layer_id, corners=corners)
+        check("perspective applied", perspective["transformed"] is True, str(perspective))
+        check("perspective needs 8 numbers", "8 numbers" in bridge.err(
+            "transform_perspective", layer_id=layer_id, corners=[0.0, 0.0]))
+
+        tattoo = bridge.ok("set_tattoo", layer_id=layer_id, tattoo=54321)
+        check("tattoo set", tattoo["tattoo"] == 54321, str(tattoo))
+        check("tattoo validated", "positive integer" in bridge.err(
+            "set_tattoo", layer_id=layer_id, tattoo=0))
+
+        bridge.ok("select_rectangle", image_id=image_id, x=0, y=0, width=5, height=5)
+        check("transform refuses an active selection", "Clear the selection first" in bridge.err(
+            "transform_shear", layer_id=layer_id, magnitude=0.1))
+        bridge.ok("select_none", image_id=image_id)
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1890,6 +1934,7 @@ def main():
         test_resource_management(bridge)
         test_layer_helpers(bridge)
         test_context_options(bridge)
+        test_item_transforms(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

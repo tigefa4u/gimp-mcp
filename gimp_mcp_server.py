@@ -261,6 +261,11 @@ class MCPServer:
             "line_dash": self._cmd_line_dash,
             "transform_options": self._cmd_transform_options,
             "dynamics": self._cmd_dynamics,
+            "transform_shear": self._cmd_transform_shear,
+            "transform_matrix": self._cmd_transform_matrix,
+            "transform_2d": self._cmd_transform_2d,
+            "transform_perspective": self._cmd_transform_perspective,
+            "set_tattoo": self._cmd_set_tattoo,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5131,6 +5136,98 @@ class MCPServer:
                 "changed": changed,
             },
         }
+
+    # Item transforms ---------------------------------------------------------
+
+    def _apply_item_transform(self, params, apply, label):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        if not Gimp.Selection.is_empty(layer.get_image()):
+            return {"status": "error",
+                    "message": f"Clear the selection first: GIMP would {label} it as a floating selection."}
+        try:
+            transformed = apply(layer)
+        except Exception as e:
+            return {"status": "error", "message": f"{label.capitalize()} failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "transformed": True,
+                "layer_id": layer.get_id(),
+                "result_item_id": transformed.get_id() if transformed is not None else None,
+            },
+        }
+
+    def _cmd_transform_shear(self, params):
+        direction = str(params.get("shear_type", "HORIZONTAL")).upper()
+        try:
+            orientation = getattr(Gimp.OrientationType, direction)
+        except AttributeError:
+            return {"status": "error", "message": "shear_type must be HORIZONTAL or VERTICAL"}
+        try:
+            magnitude = float(params.get("magnitude"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "magnitude must be a number"}
+        return self._apply_item_transform(
+            params, lambda layer: layer.transform_shear(orientation, magnitude), "shear")
+
+    def _cmd_transform_matrix(self, params):
+        coeffs = params.get("coeffs")
+        if not isinstance(coeffs, list) or len(coeffs) != 9:
+            return {"status": "error",
+                    "message": "coeffs must be 9 numbers: [0,0], [0,1], [0,2], [1,0], [1,1], [1,2], [2,0], [2,1], [2,2]"}
+        try:
+            values = [float(value) for value in coeffs]
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "coeffs must contain numbers"}
+        return self._apply_item_transform(
+            params, lambda layer: layer.transform_matrix(*values), "matrix transform")
+
+    def _cmd_transform_2d(self, params):
+        try:
+            values = [float(params.get(key)) for key in
+                      ("source_x", "source_y", "scale_x", "scale_y", "angle", "dest_x", "dest_y")]
+        except (TypeError, ValueError):
+            return {"status": "error",
+                    "message": "source_x, source_y, scale_x, scale_y, angle, dest_x, dest_y must be numbers"}
+        if values[2] == 0.0 or values[3] == 0.0:
+            return {"status": "error", "message": "scale_x and scale_y must not be zero"}
+        return self._apply_item_transform(
+            params, lambda layer: layer.transform_2d(*values), "2D transform")
+
+    def _cmd_transform_perspective(self, params):
+        corners = params.get("corners")
+        if not isinstance(corners, list) or len(corners) != 8:
+            return {"status": "error",
+                    "message": "corners must be 8 numbers: x0,y0, x1,y1, x2,y2, x3,y3"}
+        try:
+            values = [float(value) for value in corners]
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "corners must contain numbers"}
+        return self._apply_item_transform(
+            params, lambda layer: layer.transform_perspective(*values), "perspective transform")
+
+    def _cmd_set_tattoo(self, params):
+        item_id = params.get("layer_id")
+        if item_id is None:
+            item_id = params.get("item_id")
+        try:
+            item = Gimp.Item.get_by_id(int(item_id))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": f"Invalid item id: {item_id!r}"}
+        if not item:
+            return {"status": "error", "message": f"Item {item_id} not found"}
+        try:
+            tattoo = int(params.get("tattoo"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "tattoo must be a positive integer"}
+        if tattoo <= 0:
+            return {"status": "error", "message": "tattoo must be a positive integer"}
+        if not item.set_tattoo(tattoo):
+            return {"status": "error", "message": "Could not set the tattoo"}
+        return {"status": "success", "result": {"item_id": item.get_id(), "tattoo": item.get_tattoo()}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

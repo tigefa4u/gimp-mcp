@@ -2387,6 +2387,41 @@ def gimp_dynamics(enabled: Optional[bool] = None, emulate: Optional[bool] = None
             params[key] = value
     return execute_cmd("dynamics", params)
 
+@mcp.tool()
+def gimp_transform_shear(layer_id: int, magnitude: float,
+                         shear_type: str = "HORIZONTAL") -> str:
+    """Shear a layer horizontally or vertically."""
+    return execute_cmd("transform_shear", {"layer_id": layer_id, "magnitude": magnitude,
+                                           "shear_type": shear_type})
+
+
+@mcp.tool()
+def gimp_transform_matrix(layer_id: int, coeffs: list) -> str:
+    """Apply a 3x3 transformation matrix to a layer (9 numbers)."""
+    return execute_cmd("transform_matrix", {"layer_id": layer_id, "coeffs": coeffs})
+
+
+@mcp.tool()
+def gimp_transform_2d(layer_id: int, source_x: float, source_y: float, scale_x: float,
+                      scale_y: float, angle: float, dest_x: float, dest_y: float) -> str:
+    """Scale/rotate a layer about a source point into a destination point."""
+    return execute_cmd("transform_2d", {"layer_id": layer_id, "source_x": source_x,
+                                        "source_y": source_y, "scale_x": scale_x,
+                                        "scale_y": scale_y, "angle": angle,
+                                        "dest_x": dest_x, "dest_y": dest_y})
+
+
+@mcp.tool()
+def gimp_transform_perspective(layer_id: int, corners: list) -> str:
+    """Apply a perspective transform from 4 corner pairs (8 numbers)."""
+    return execute_cmd("transform_perspective", {"layer_id": layer_id, "corners": corners})
+
+
+@mcp.tool()
+def gimp_set_tattoo(layer_id: int, tattoo: int) -> str:
+    """Set an item's permanent tattoo (a positive integer identifier)."""
+    return execute_cmd("set_tattoo", {"layer_id": layer_id, "tattoo": tattoo})
+
 
 # Backward compatibility tool
 @mcp.tool()

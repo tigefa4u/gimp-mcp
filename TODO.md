@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **206 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **207 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -62,7 +62,7 @@ levels, curves, hue_saturation, color_balance, equalize, shadows_highlights,
 get_pixel, set_pixel, histogram,
 stroke_item, bucket_fill, gradient_fill,
 vector_layer_new, vector_layer_get, vector_layer_set_fill,
-vector_layer_set_stroke, vector_layer_refresh,
+vector_layer_set_stroke, vector_layer_refresh, paint,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -139,7 +139,7 @@ first-class tools.
 - [x] GEGL filter chain: list, list operations, config options, add, remove, visibility, properties, merge (`gimp_list_filters`, `gimp_list_filter_operations`, `gimp_get_filter_options`, `gimp_add_filter`, `gimp_remove_filter`, `gimp_set_filter_visibility`, `gimp_set_filter_properties`, `gimp_merge_filters`)
 - [ ] Filter opacity and blend mode (read-only in GIMP 3.2; the GI setters silently no-op)
 - [ ] Drawable shadow buffer operations
-- [ ] Paint tools: brush, pencil, eraser, airbrush, ink, mypaint brush, clone, heal, smudge, dodge/burn, blur/sharp
+- [x] Paint tools via `gimp_paint`: paintbrush, pencil, eraser, airbrush, smudge, convolve (blur/sharpen), clone, heal (pressure, fade-out, hardness, clone type). GIMP 3.2 exposes no GI paint entry for ink, mypaint brush, dodge, or burn
 - [ ] Read/write/edit selection masks and channels as drawables
 
 ### 4. Selections
@@ -281,7 +281,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 436 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 452 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -348,13 +348,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Drawable.edit_bucket_fill()` returns True but does **not** fill a fully transparent layer (a zero-alpha seed region is treated as empty); the tool rejects a transparent seed instead of reporting a silent success. It fills opaque content normally.
 - `Drawable.edit_stroke_item(item)` strokes with the context paint method and brush size; a soft brush leaves a gradient edge, so assert channel dominance rather than an exact colour. Gradient fill writes alpha 1 even on transparent layers.
 - `Gimp.VectorLayer.new(image, path)` takes the path (the layer is named after it); vector layers are drawables, so `get_pixel` renders their fill. There is no `set_fill_pattern` (only `get_fill_pattern`), and `set_stroke_dash_pattern([])`/`refresh()` must be called after a source path edit. Cap/join enums are `Gimp.CapStyle`/`Gimp.JoinStyle`; the dash getter returns `(ok, dashes)`.
+- Paint functions are free functions, not PDB procedures: `Gimp.paintbrush(drawable, fade_out, strokes, method, gradient_length)`, `pencil(drawable, strokes)`, `eraser(drawable, strokes, hardness, method)`, `airbrush(drawable, pressure, strokes)`, `smudge(drawable, pressure, strokes)`, `convolve(drawable, pressure, type, strokes)`, `clone(drawable, src, clone_type, src_x, src_y, strokes)`, `heal(drawable, src, src_x, src_y, strokes)`. `Gimp.PaintApplicationMode` is CONSTANT/INCREMENTAL (there is no PRESSURE), and there is no GI entry for ink, mypaint brush, dodge, or burn. An eraser stroke on an RGBA layer clears alpha.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: paint tools (brush/pencil/eraser/…), popups/UI helpers, batch/help procedures (link layers, floating selections, colour adjustments, pixels, paint fills, and vector layers are done).
+3. **P2**: popups/UI helpers and batch/help procedures (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, and paint tools are done).
 
 ## PDB coverage appendix
 

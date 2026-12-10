@@ -1590,6 +1590,56 @@ def test_vector_layers(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_paint_tools(bridge):
+    section("paint tools")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        bridge.ok("set_colors", foreground="#FF0000")
+        bridge.ok("set_brush_options", size=6, hardness=1.0)
+        brush = bridge.ok("paint", layer_id=layer_id, tool="paintbrush",
+                          strokes=[5, 5, 35, 5])
+        check("paintbrush applied", brush["applied"] is True and brush["points"] == 2, str(brush))
+        on_stroke = bridge.ok("get_pixel", layer_id=layer_id, x=20, y=5)["color"]
+        check("paintbrush stroke visible", on_stroke[0] > 0.9 and on_stroke[1] < 0.1, str(on_stroke))
+        off_stroke = bridge.ok("get_pixel", layer_id=layer_id, x=20, y=20)["color"]
+        check("paint stays on the stroke", min(off_stroke[:3]) > 0.9, str(off_stroke))
+
+        pencil = bridge.ok("paint", layer_id=layer_id, tool="pencil", strokes=[5, 25, 35, 25])
+        check("pencil applied", pencil["applied"] is True, str(pencil))
+        pencil_pixel = bridge.ok("get_pixel", layer_id=layer_id, x=20, y=25)["color"]
+        check("pencil stroke visible", pencil_pixel[0] > 0.9 and pencil_pixel[1] < 0.1,
+              str(pencil_pixel))
+
+        erased = bridge.ok("paint", layer_id=layer_id, tool="eraser", strokes=[5, 25, 35, 25],
+                           hardness="HARD")
+        check("eraser applied", erased["applied"] is True, str(erased))
+        erased_pixel = bridge.ok("get_pixel", layer_id=layer_id, x=20, y=25)["color"]
+        check("eraser cleared the stroke", erased_pixel[3] < 0.1, str(erased_pixel))
+
+        for tool in ("airbrush", "smudge", "convolve"):
+            result = bridge.ok("paint", layer_id=layer_id, tool=tool, strokes=[10, 15, 30, 15])
+            check(f"{tool} applied", result["applied"] is True, str(result))
+
+        clone = bridge.ok("paint", layer_id=layer_id, tool="clone", strokes=[10, 10, 30, 10],
+                          src_layer_id=layer_id, src_x=10, src_y=20)
+        check("clone applied", clone["applied"] is True, str(clone))
+        heal = bridge.ok("paint", layer_id=layer_id, tool="heal", strokes=[10, 20, 30, 20],
+                         src_layer_id=layer_id, src_x=10, src_y=10)
+        check("heal applied", heal["applied"] is True, str(heal))
+
+        check("unknown tool refused", "Unknown paint tool" in bridge.err(
+            "paint", layer_id=layer_id, tool="spray", strokes=[1, 1, 5, 5]))
+        check("odd strokes refused", "two x,y points" in bridge.err(
+            "paint", layer_id=layer_id, strokes=[1, 2, 3]))
+        check("bad method refused", "Unknown paint application mode" in bridge.err(
+            "paint", layer_id=layer_id, strokes=[1, 1, 5, 5], method="BOGUS"))
+        check("clone needs a source", "src_layer_id" in bridge.err(
+            "paint", layer_id=layer_id, tool="clone", strokes=[1, 1, 5, 5]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1656,6 +1706,7 @@ def main():
         test_color_adjustments_and_pixels(bridge)
         test_paint_fills(bridge)
         test_vector_layers(bridge)
+        test_paint_tools(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -2213,6 +2213,26 @@ def gimp_refresh_vector_layer(layer_id: int) -> str:
     """Re-render a vector layer after its source path changed."""
     return execute_cmd("vector_layer_refresh", {"layer_id": layer_id})
 
+@mcp.tool()
+def gimp_paint(layer_id: int, strokes: list, tool: str = "paintbrush",
+               pressure: float = 0.5, method: str = "CONSTANT", fade_out: float = 0.0,
+               gradient_length: float = 0.0, hardness: str = "HARD",
+               convolve_type: str = "BLUR", clone_type: str = "IMAGE",
+               src_layer_id: Optional[int] = None, src_x: float = 0.0,
+               src_y: float = 0.0) -> str:
+    """Paint a stroke with paintbrush/pencil/eraser/airbrush/smudge/convolve/clone/heal.
+
+    strokes is a flat [x1, y1, x2, y2, …] list; clone and heal need src_layer_id.
+    """
+    params = {"layer_id": layer_id, "tool": tool, "strokes": strokes,
+              "pressure": pressure, "method": method, "fade_out": fade_out,
+              "gradient_length": gradient_length, "hardness": hardness,
+              "convolve_type": convolve_type, "clone_type": clone_type,
+              "src_x": src_x, "src_y": src_y}
+    if src_layer_id is not None:
+        params["src_layer_id"] = src_layer_id
+    return execute_cmd("paint", params)
+
 
 # Backward compatibility tool
 @mcp.tool()

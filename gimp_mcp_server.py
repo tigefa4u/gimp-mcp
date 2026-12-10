@@ -240,6 +240,7 @@ class MCPServer:
             "vector_layer_set_fill": self._cmd_vector_layer_set_fill,
             "vector_layer_set_stroke": self._cmd_vector_layer_set_stroke,
             "vector_layer_refresh": self._cmd_vector_layer_refresh,
+            "paint": self._cmd_paint,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -4553,6 +4554,99 @@ class MCPServer:
         ok = layer.refresh()
         Gimp.displays_flush()
         return {"status": "success", "result": {"refreshed": bool(ok), "layer_id": layer.get_id()}}
+
+    # Paint tools ------------------------------------------------------------
+
+    def _paint_strokes(self, params):
+        strokes = params.get("strokes")
+        if not isinstance(strokes, list):
+            raise ValueError("'strokes' must be a flat [x1, y1, x2, y2, …] list")
+        try:
+            flat = [float(value) for value in strokes]
+        except (TypeError, ValueError):
+            raise ValueError("strokes must contain numbers")
+        if len(flat) < 4 or len(flat) % 2:
+            raise ValueError("strokes need at least two x,y points")
+        return flat
+
+    def _paint_enum(self, value, enum_cls, default, label):
+        name = str(value if value is not None else default).upper().replace("-", "_")
+        try:
+            return getattr(enum_cls, name)
+        except AttributeError:
+            options = ", ".join(n for n in dir(enum_cls) if n.isupper())
+            raise ValueError(f"Unknown {label} {value!r} (use {options})")
+
+    def _cmd_paint(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        tool = str(params.get("tool", "paintbrush")).lower().replace("-", "_")
+        try:
+            strokes = self._paint_strokes(params)
+            method = self._paint_enum(params.get("method"), Gimp.PaintApplicationMode,
+                                      "CONSTANT", "paint application mode")
+            pressure = float(params.get("pressure", 0.5))
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not 0.0 <= pressure <= 1.0:
+            return {"status": "error", "message": "pressure must be between 0.0 and 1.0"}
+        try:
+            if tool == "paintbrush":
+                fade = float(params.get("fade_out", 0.0))
+                gradient_length = float(params.get("gradient_length", 0.0))
+                if not 0.0 <= fade <= 1.0:
+                    return {"status": "error", "message": "fade_out must be between 0.0 and 1.0"}
+                if gradient_length < 0.0:
+                    return {"status": "error", "message": "gradient_length must not be negative"}
+                ok = Gimp.paintbrush(drawable, fade, strokes, method, gradient_length)
+            elif tool == "pencil":
+                ok = Gimp.pencil(drawable, strokes)
+            elif tool == "eraser":
+                hardness = self._paint_enum(params.get("hardness"), Gimp.BrushApplicationMode,
+                                            "HARD", "eraser hardness")
+                ok = Gimp.eraser(drawable, strokes, hardness, method)
+            elif tool == "airbrush":
+                ok = Gimp.airbrush(drawable, pressure, strokes)
+            elif tool == "smudge":
+                ok = Gimp.smudge(drawable, pressure, strokes)
+            elif tool == "convolve":
+                convolve_type = self._paint_enum(params.get("convolve_type"), Gimp.ConvolveType,
+                                                 "BLUR", "convolve type")
+                ok = Gimp.convolve(drawable, pressure, convolve_type, strokes)
+            elif tool in ("clone", "heal"):
+                src_id = params.get("src_layer_id")
+                if src_id is None:
+                    return {"status": "error",
+                            "message": f"{tool} needs 'src_layer_id' (the source drawable)"}
+                src, err = self._drawable_from({"layer_id": src_id})
+                if err:
+                    return err
+                try:
+                    src_x = float(params.get("src_x", 0.0))
+                    src_y = float(params.get("src_y", 0.0))
+                except (TypeError, ValueError):
+                    return {"status": "error", "message": "src_x and src_y must be numbers"}
+                if tool == "clone":
+                    clone_type = self._paint_enum(params.get("clone_type"), Gimp.CloneType,
+                                                  "IMAGE", "clone type")
+                    ok = Gimp.clone(drawable, src, clone_type, src_x, src_y, strokes)
+                else:
+                    ok = Gimp.heal(drawable, src, src_x, src_y, strokes)
+            else:
+                return {"status": "error",
+                        "message": f"Unknown paint tool {tool!r}; use paintbrush, pencil, eraser, "
+                                   "airbrush, smudge, convolve, clone, or heal"}
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        except Exception as e:
+            return {"status": "error", "message": f"{tool} failed: {e}"}
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"applied": bool(ok), "tool": tool, "layer_id": drawable.get_id(),
+                       "points": len(strokes) // 2},
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

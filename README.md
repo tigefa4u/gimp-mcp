@@ -470,6 +470,19 @@ Contributions to GIMP-MCP are welcome! Whether you are fixing bugs, improving GI
 
 ---
 
+## Timeouts and errors
+
+- The bridge enforces a **60 s** wait for GIMP's main loop per command; a
+  command that misses it returns `code: "TIMEOUT"`.
+- The client socket timeout is **90 s** by default (margin above the server
+  guard) and can be raised for long Python/PDB work with `GIMP_MCP_TIMEOUT`
+  (seconds). A client timeout never retries the command, because it may have
+  already executed.
+- Error responses carry a `code`: `INVALID_REQUEST`, `UNKNOWN_COMMAND`,
+  `TIMEOUT`, `TOOL_ERROR` (a validated handler refused the request;
+  `message` is the human-readable reason), or `INTERNAL_ERROR` (unexpected
+  exception, with `error_type` and `traceback`).
+
 ## Security
 
 - `gimp_run_python`, `gimp_call_method`, and `gimp_execute_pdb` execute

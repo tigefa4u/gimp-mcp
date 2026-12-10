@@ -2177,6 +2177,13 @@ def test_invalid(bridge):
         check("unknown layer refused", "not found" in bridge.err("layer_raise", layer_id=999999))
         message = bridge.err("select_rectangle", image_id=image_id, x=0, y=0, width=5, height=5, operation="BOGUS")
         check("bad operation refused", "BOGUS" in message and "selection" in message, message[:80])
+
+        no_command = bridge.call("")
+        check("missing command is coded", no_command.get("code") == "INVALID_REQUEST", str(no_command))
+        unknown = bridge.call("definitely_not_a_command")
+        check("unknown command is coded", unknown.get("code") == "UNKNOWN_COMMAND", str(unknown))
+        tool_error = bridge.call("get_pixel", layer_id=999999, x=0, y=0)
+        check("handler errors are coded", tool_error.get("code") == "TOOL_ERROR", str(tool_error))
     finally:
         bridge.ok("close_image", image_id=image_id)
 

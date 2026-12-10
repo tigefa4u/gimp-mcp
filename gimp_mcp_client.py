@@ -19,9 +19,10 @@ logger = logging.getLogger("GimpMCPClient")
 
 DEFAULT_HOST = os.environ.get("GIMP_MCP_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("GIMP_MCP_PORT", "9876"))
-# The GIMP plugin aborts a command after 60s; leave margin so its error
-# response wins over a client-side timeout.
-SOCKET_TIMEOUT = 90.0
+# The GIMP plugin guards each command with a 60s main-loop wait; leave margin
+# so its TIMEOUT response wins over a client-side timeout. Override with
+# GIMP_MCP_TIMEOUT (seconds) for long-running Python/PDB calls.
+SOCKET_TIMEOUT = float(os.environ.get("GIMP_MCP_TIMEOUT", "90"))
 
 
 class GimpConnection:
@@ -131,7 +132,10 @@ def execute_cmd(command: str, params: Optional[dict] = None) -> str:
                 )
             return json.dumps(res.get("result", {}), indent=2)
         else:
-            return json.dumps({"error": res.get("message", "Unknown error")}, indent=2)
+            error = {"error": res.get("message", "Unknown error")}
+            if res.get("code"):
+                error["code"] = res["code"]
+            return json.dumps(error, indent=2)
     except Exception as e:
         return json.dumps({"error": str(e)}, indent=2)
 

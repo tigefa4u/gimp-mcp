@@ -143,8 +143,10 @@ class MCPServer:
             except Exception as e:
                 res_queue.put({
                     "status": "error",
+                    "code": "INTERNAL_ERROR",
+                    "error_type": type(e).__name__,
                     "message": str(e),
-                    "traceback": traceback.format_exc()
+                    "traceback": traceback.format_exc(),
                 })
             return False  # GLib.idle_add callback returns False so it doesn't repeat
 
@@ -152,14 +154,15 @@ class MCPServer:
         try:
             return res_queue.get(timeout=60.0)
         except queue.Empty:
-            return {"status": "error", "message": "Command timed out waiting for GIMP main loop"}
+            return {"status": "error", "code": "TIMEOUT",
+                    "message": "Command timed out waiting for GIMP main loop"}
 
     def _process_command(self, request):
         # Support both 'command' and 'type' keys
         cmd = request.get("command") or request.get("type")
         params = request.get("params", {})
         if not cmd:
-            return {"status": "error", "message": "No command specified"}
+            return {"status": "error", "code": "INVALID_REQUEST", "message": "No command specified"}
 
         self.log(f"Handling command: {cmd}")
 
@@ -421,9 +424,22 @@ class MCPServer:
 
         handler = handlers.get(cmd)
         if not handler:
-            return {"status": "error", "message": f"Unknown command: {cmd}"}
+            return {"status": "error", "code": "UNKNOWN_COMMAND",
+                    "message": f"Unknown command: {cmd}"}
 
-        return handler(params)
+        try:
+            result = handler(params)
+        except Exception as e:
+            return {
+                "status": "error",
+                "code": "INTERNAL_ERROR",
+                "error_type": type(e).__name__,
+                "message": f"{type(e).__name__}: {e}",
+                "traceback": traceback.format_exc(),
+            }
+        if isinstance(result, dict) and result.get("status") == "error" and "code" not in result:
+            result["code"] = "TOOL_ERROR"
+        return result
 
     # ------------------ Command Handlers ------------------
 

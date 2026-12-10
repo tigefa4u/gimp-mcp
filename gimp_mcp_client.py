@@ -2233,6 +2233,41 @@ def gimp_paint(layer_id: int, strokes: list, tool: str = "paintbrush",
         params["src_layer_id"] = src_layer_id
     return execute_cmd("paint", params)
 
+@mcp.tool()
+def gimp_progress(action: str, text: Optional[str] = None,
+                  fraction: Optional[float] = None) -> str:
+    """Drive GIMP's progress indicator: init, update, pulse, text, or end."""
+    params = {"action": action}
+    if text is not None:
+        params["text"] = text
+    if fraction is not None:
+        params["fraction"] = fraction
+    return execute_cmd("progress", params)
+
+
+@mcp.tool()
+def gimp_message(text: str) -> str:
+    """Show a message through GIMP's message handler (console by default)."""
+    return execute_cmd("message", {"text": text})
+
+
+@mcp.tool()
+def gimp_message_handler(handler: Optional[str] = None) -> str:
+    """Get or set the message handler: CONSOLE, ERROR_CONSOLE, or MESSAGE_BOX."""
+    return execute_cmd("message_handler", {"handler": handler})
+
+
+@mcp.tool()
+def gimp_present_display(image_id: int) -> str:
+    """Bring an image's display window to the front (needs a GUI session)."""
+    return execute_cmd("display_present", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_list_help_topics() -> str:
+    """List GIMP's help topics (the gimp-help-* procedures)."""
+    return execute_cmd("help_topics", {})
+
 
 # Backward compatibility tool
 @mcp.tool()

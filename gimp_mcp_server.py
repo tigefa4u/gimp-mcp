@@ -241,6 +241,11 @@ class MCPServer:
             "vector_layer_set_stroke": self._cmd_vector_layer_set_stroke,
             "vector_layer_refresh": self._cmd_vector_layer_refresh,
             "paint": self._cmd_paint,
+            "progress": self._cmd_progress,
+            "message": self._cmd_message,
+            "message_handler": self._cmd_message_handler,
+            "display_present": self._cmd_display_present,
+            "help_topics": self._cmd_list_help_topics,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -4647,6 +4652,86 @@ class MCPServer:
             "result": {"applied": bool(ok), "tool": tool, "layer_id": drawable.get_id(),
                        "points": len(strokes) // 2},
         }
+
+    # UI surface -------------------------------------------------------------
+
+    def _cmd_progress(self, params):
+        action = str(params.get("action", "")).lower()
+        try:
+            if action == "init":
+                text = params.get("text")
+                if not text:
+                    return {"status": "error", "message": "progress init needs 'text'"}
+                return {"status": "success", "result": {"initialized": bool(Gimp.progress_init(str(text)))}}
+            if action == "update":
+                fraction = float(params.get("fraction"))
+                if not 0.0 <= fraction <= 1.0:
+                    return {"status": "error", "message": "fraction must be between 0.0 and 1.0"}
+                return {"status": "success", "result": {"updated": bool(Gimp.progress_update(fraction))}}
+            if action == "pulse":
+                return {"status": "success", "result": {"pulsed": bool(Gimp.progress_pulse())}}
+            if action == "text":
+                text = params.get("text")
+                if text is None:
+                    return {"status": "error", "message": "progress text needs 'text'"}
+                return {"status": "success", "result": {"text_set": bool(Gimp.progress_set_text(str(text)))}}
+            if action == "end":
+                return {"status": "success", "result": {"ended": bool(Gimp.progress_end())}}
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "fraction and text must be valid values"}
+        return {"status": "error",
+                "message": f"Unknown progress action {action!r}; use init, update, pulse, text, or end"}
+
+    def _cmd_message(self, params):
+        text = params.get("text")
+        if not text:
+            return {"status": "error", "message": "Missing 'text'"}
+        try:
+            delivered = Gimp.message(str(text))
+        except Exception as e:
+            return {"status": "error", "message": f"Message failed: {e}"}
+        return {"status": "success", "result": {"delivered": bool(delivered)}}
+
+    def _cmd_message_handler(self, params):
+        if params.get("handler") is None:
+            current = Gimp.message_get_handler()
+            return {"status": "success",
+                    "result": {"handler": getattr(current, "name", str(current))}}
+        name = str(params["handler"]).upper().replace("-", "_")
+        try:
+            handler = getattr(Gimp.MessageHandlerType, name)
+        except AttributeError:
+            options = ", ".join(n for n in dir(Gimp.MessageHandlerType) if n.isupper())
+            return {"status": "error", "message": f"Unknown message handler {params['handler']!r} (use {options})"}
+        Gimp.message_set_handler(handler)
+        current = Gimp.message_get_handler()
+        return {"status": "success",
+                "result": {"handler": getattr(current, "name", str(current))}}
+
+    def _cmd_display_present(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        display_ids = list(self._displays.get(img.get_id()) or [])
+        if not display_ids:
+            return {"status": "error",
+                    "message": f"Image {img.get_id()} has no display in this session "
+                               "(headless sessions create none)"}
+        display = Gimp.Display.get_by_id(display_ids[-1])
+        if not display:
+            return {"status": "error", "message": f"Display {display_ids[-1]} is gone"}
+        ok = display.present()
+        return {"status": "success",
+                "result": {"presented": bool(ok), "display_id": display_ids[-1]}}
+
+    def _cmd_list_help_topics(self, params):
+        names = [
+            name
+            for name in Gimp.get_pdb().query_procedures("", "", "", "", "", "", "", "")
+            if name == "gimp-help" or name.startswith("gimp-help-")
+        ]
+        topics = sorted(name[len("gimp-help-"):] if name != "gimp-help" else "main" for name in names)
+        return {"status": "success", "result": {"topics": topics, "count": len(topics)}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

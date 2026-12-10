@@ -306,6 +306,11 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_vector_stroke` | Set stroke colour, width, caps/joins, miter, dash pattern |
 | `gimp_refresh_vector_layer` | Re-render a vector layer after its path changes |
 | `gimp_paint` | Paint a stroke with paintbrush, pencil, eraser, airbrush, smudge, convolve, clone, or heal |
+| `gimp_progress` | Drive GIMP's progress indicator (init/update/pulse/text/end) |
+| `gimp_message` | Show a message through GIMP's message handler |
+| `gimp_message_handler` | Get or set the message handler (console / error console / message box) |
+| `gimp_present_display` | Bring an image's display window to the front |
+| `gimp_list_help_topics` | List GIMP's help topics |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

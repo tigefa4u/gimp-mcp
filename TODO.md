@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **207 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **212 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -63,6 +63,7 @@ get_pixel, set_pixel, histogram,
 stroke_item, bucket_fill, gradient_fill,
 vector_layer_new, vector_layer_get, vector_layer_set_fill,
 vector_layer_set_stroke, vector_layer_refresh, paint,
+progress, message, message_handler, display_present, help_topics,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -248,13 +249,13 @@ first-class tools.
 
 ### 12. Undo, display, progress, and UI
 
-- [ ] Undo/redo, undo enable/disable, undo freeze/thaw, undo groups
-- [ ] Display new/delete/present/window handle
-- [ ] Progress begin/end/pulse/text/cancel, progress window handle
-- [ ] Message handler get/set and message display
+- [x] Undo enable/disable and undo groups (`gimp_set_undo_enabled`, `gimp_undo_group_start`, `gimp_undo_group_end`); redo has no PDB procedure and undo freeze/thaw is not exposed
+- [x] Display present (`gimp_present_display`); displays are created/deleted by `gimp_create_image`/`gimp_open_file` and `gimp_close_image`, and the window handle is not exposed
+- [x] Progress init/update/pulse/text/end (`gimp_progress`); there is no user-facing cancel in GI and the progress window handle is not exposed
+- [x] Message handler get/set and message display (`gimp_message`, `gimp_message_handler`)
 - [ ] Resource popups for brushes/gradients/palettes/patterns/fonts
 - [ ] Image/item/drawable popup helpers
-- [ ] Help/online procedure browser and plugin examples
+- [x] Help topic listing (`gimp_list_help_topics`); the `gimp-help-*` procedures open the online browser and stay reachable through `gimp_execute_pdb`
 
 ### 13. Advanced GIMP 3.2 features
 
@@ -281,7 +282,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 452 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 467 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -349,13 +350,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Drawable.edit_stroke_item(item)` strokes with the context paint method and brush size; a soft brush leaves a gradient edge, so assert channel dominance rather than an exact colour. Gradient fill writes alpha 1 even on transparent layers.
 - `Gimp.VectorLayer.new(image, path)` takes the path (the layer is named after it); vector layers are drawables, so `get_pixel` renders their fill. There is no `set_fill_pattern` (only `get_fill_pattern`), and `set_stroke_dash_pattern([])`/`refresh()` must be called after a source path edit. Cap/join enums are `Gimp.CapStyle`/`Gimp.JoinStyle`; the dash getter returns `(ok, dashes)`.
 - Paint functions are free functions, not PDB procedures: `Gimp.paintbrush(drawable, fade_out, strokes, method, gradient_length)`, `pencil(drawable, strokes)`, `eraser(drawable, strokes, hardness, method)`, `airbrush(drawable, pressure, strokes)`, `smudge(drawable, pressure, strokes)`, `convolve(drawable, pressure, type, strokes)`, `clone(drawable, src, clone_type, src_x, src_y, strokes)`, `heal(drawable, src, src_x, src_y, strokes)`. `Gimp.PaintApplicationMode` is CONSTANT/INCREMENTAL (there is no PRESSURE), and there is no GI entry for ink, mypaint brush, dodge, or burn. An eraser stroke on an RGBA layer clears alpha.
+- `Gimp.progress_cancel()` is an internal step-cancel that takes a callback name and returns False, not a user-facing cancel, so no cancel action is exposed. `Gimp.message()` defaults to the CONSOLE handler (MESSAGE_BOX would be interactive), `Gimp.Display.present()` needs a display id (headless sessions create none), and `Gimp.message_set_handler()` changes a process-global handler.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: popups/UI helpers and batch/help procedures (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, and paint tools are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, and the progress/message/help surface are done).
 
 ## PDB coverage appendix
 

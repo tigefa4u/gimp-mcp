@@ -1640,6 +1640,44 @@ def test_paint_tools(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_ui_surface(bridge):
+    section("progress, messages, and help")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        check("progress init", bridge.ok("progress", action="init", text="smoke")["initialized"] is True)
+        check("progress update", bridge.ok("progress", action="update", fraction=0.5)["updated"] is True)
+        check("progress pulse", bridge.ok("progress", action="pulse")["pulsed"] is True)
+        check("progress text", bridge.ok("progress", action="text", text="half")["text_set"] is True)
+        check("progress end", bridge.ok("progress", action="end")["ended"] is True)
+        check("progress action validated", "Unknown progress action" in bridge.err(
+            "progress", action="bogus"))
+        check("progress fraction validated", "between 0.0 and 1.0" in bridge.err(
+            "progress", action="update", fraction=2.0))
+
+        check("message delivered", bridge.ok("message", text="gimp-mcp smoke message")["delivered"] is True)
+        check("empty message refused", "Missing 'text'" in bridge.err("message", text=""))
+
+        handler = bridge.ok("message_handler")
+        check("message handler defaults to console", handler["handler"] == "CONSOLE", str(handler))
+        changed = bridge.ok("message_handler", handler="ERROR_CONSOLE")
+        check("message handler set", changed["handler"] == "ERROR_CONSOLE", str(changed))
+        check("message handler validated", "Unknown message handler" in bridge.err(
+            "message_handler", handler="BOGUS"))
+        bridge.ok("message_handler", handler="CONSOLE")
+
+        check("present needs a display", "no display" in bridge.err(
+            "display_present", image_id=image_id))
+        check("present validates the image", "not found" in bridge.err(
+            "display_present", image_id=999999))
+
+        topics = bridge.ok("help_topics")
+        check("help topics listed", topics["count"] >= 10 and "using-selections" in topics["topics"],
+              str(topics["count"]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1707,6 +1745,7 @@ def main():
         test_paint_fills(bridge)
         test_vector_layers(bridge)
         test_paint_tools(bridge)
+        test_ui_surface(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

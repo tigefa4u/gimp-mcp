@@ -1085,6 +1085,19 @@ def test_escape_hatches(bridge, image_id):
     check("primitive PDB arrays are flagged, not dropped",
           isinstance(boxed[1], dict) and boxed[1].get("undecodable") is True
           and "call_method" in boxed[1].get("hint", ""), str(boxed[1]))
+    palette_before = bridge.ok("context_get")["palette"]
+    set_brush = bridge.ok("pdb_call", procedure="gimp-context-set-brush",
+                          args={"brush": "2. Hardness 050"})
+    check("pdb_call resolves a brush by name",
+          bridge.ok("context_get")["brush"] == "2. Hardness 050", str(set_brush))
+    set_palette = bridge.ok("pdb_call", procedure="gimp-context-set-palette",
+                            args={"palette": "Bears"})
+    check("pdb_call resolves a palette by name",
+          bridge.ok("context_get")["palette"] == "Bears", str(set_palette))
+    bridge.ok("set_resource", type="palette", name=palette_before)
+    check("unknown resource name is a clean error", "Unknown GimpBrush" in bridge.err(
+        "pdb_call", procedure="gimp-context-set-brush", args={"brush": "no-such-brush"}))
+
     via_method = bridge.ok("call_method", target="path", id=path["id"],
                            method="stroke_get_points", args=[stroke_id])
     check("GI method decodes the stroke points",

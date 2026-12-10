@@ -7224,7 +7224,10 @@ class MCPServer:
                             "method='set_selected_layers', args=[['layer:12']]."
                         ),
                     }
-                converted = self._convert_arg(val, type_name)
+                try:
+                    converted = self._convert_arg(val, type_name)
+                except ValueError as e:
+                    return {"status": "error", "message": str(e)}
                 cfg.set_property(arg_name, converted)
 
         res = proc.run(cfg)
@@ -7284,6 +7287,20 @@ class MCPServer:
                            "GimpPath", "GimpGroupLayer", "GimpLayerMask", "GimpTextLayer",
                            "GimpLinkLayer", "GimpVectorLayer"):
             return Gimp.Item.get_by_id(int(val)) if isinstance(val, (int, str)) else val
+        elif type_name in ("GimpBrush", "GimpGradient", "GimpPalette", "GimpPattern", "GimpFont"):
+            if isinstance(val, str):
+                classes = {
+                    "GimpBrush": Gimp.Brush,
+                    "GimpGradient": Gimp.Gradient,
+                    "GimpPalette": Gimp.Palette,
+                    "GimpPattern": Gimp.Pattern,
+                    "GimpFont": Gimp.Font,
+                }
+                resource = classes[type_name].get_by_name(val)
+                if not resource:
+                    raise ValueError(f"Unknown {type_name} {val!r} (see gimp_list_resources)")
+                return resource
+            return val
         elif type_name == "GFile":
             return Gio.File.new_for_path(str(val))
         elif type_name == "GeglColor":

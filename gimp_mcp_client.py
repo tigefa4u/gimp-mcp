@@ -2528,6 +2528,27 @@ def gimp_set_selected_items(image_id: int, channel_ids: Optional[list] = None,
         params["path_ids"] = path_ids
     return execute_cmd("selected_items_set", params)
 
+@mcp.tool()
+def gimp_get_metadata(image_id: int, tag: Optional[str] = None,
+                      include_xml: bool = True) -> str:
+    """Read image metadata: EXIF/IPTC/XMP tag names, one tag value, or the XML."""
+    params = {"image_id": image_id, "include_xml": include_xml}
+    if tag is not None:
+        params["tag"] = tag
+    return execute_cmd("metadata_get", params)
+
+
+@mcp.tool()
+def gimp_save_metadata(image_id: int, path: str) -> str:
+    """Write the image metadata as XML (GIMP serialize format)."""
+    return execute_cmd("metadata_save", {"image_id": image_id, "path": path})
+
+
+@mcp.tool()
+def gimp_load_metadata(image_id: int, path: str) -> str:
+    """Read metadata XML from a file and apply it to the image."""
+    return execute_cmd("metadata_load", {"image_id": image_id, "path": path})
+
 
 # Backward compatibility tool
 @mcp.tool()

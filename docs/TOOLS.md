@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-245 first-class MCP tools. Every tool returns a JSON object; errors
+248 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -89,6 +89,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_image_thumbnail`](#gimp-get-image-thumbnail)
 - [`gimp_get_layer_bounds`](#gimp-get-layer-bounds)
 - [`gimp_get_layer_thumbnail`](#gimp-get-layer-thumbnail)
+- [`gimp_get_metadata`](#gimp-get-metadata)
 - [`gimp_get_palette`](#gimp-get-palette)
 - [`gimp_get_parasite`](#gimp-get-parasite)
 - [`gimp_get_path_info`](#gimp-get-path-info)
@@ -131,6 +132,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_list_sample_points`](#gimp-list-sample-points)
 - [`gimp_load_layer`](#gimp-load-layer)
 - [`gimp_load_layers`](#gimp-load-layers)
+- [`gimp_load_metadata`](#gimp-load-metadata)
 - [`gimp_lower_layer`](#gimp-lower-layer)
 - [`gimp_merge_down`](#gimp-merge-down)
 - [`gimp_merge_filters`](#gimp-merge-filters)
@@ -177,6 +179,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_rotate_path_stroke`](#gimp-rotate-path-stroke)
 - [`gimp_run_python`](#gimp-run-python)
 - [`gimp_save_image`](#gimp-save-image)
+- [`gimp_save_metadata`](#gimp-save-metadata)
 - [`gimp_save_selection_to_channel`](#gimp-save-selection-to-channel)
 - [`gimp_save_xcf`](#gimp-save-xcf)
 - [`gimp_scale_image`](#gimp-scale-image)
@@ -986,6 +989,14 @@ gimp_get_layer_thumbnail(layer_id: int, width: int = 64, height: int = 64, alpha
 
 Render a layer thumbnail as a base64 PNG.
 
+## gimp_get_metadata
+
+```python
+gimp_get_metadata(image_id: int, tag: Optional[str] = None, include_xml: bool = True)
+```
+
+Read image metadata: EXIF/IPTC/XMP tag names, one tag value, or the XML.
+
 ## gimp_get_palette
 
 ```python
@@ -1342,6 +1353,14 @@ gimp_load_layers(image_id: int, file_path: str)
 ```
 
 Load every layer of a file (e.g. an XCF) into an existing image.
+
+## gimp_load_metadata
+
+```python
+gimp_load_metadata(image_id: int, path: str)
+```
+
+Read metadata XML from a file and apply it to the image.
 
 ## gimp_lower_layer
 
@@ -1755,6 +1774,14 @@ Parameters:
 
 Returns:
 - JSON object confirming saved path.
+
+## gimp_save_metadata
+
+```python
+gimp_save_metadata(image_id: int, path: str)
+```
+
+Write the image metadata as XML (GIMP serialize format).
 
 ## gimp_save_selection_to_channel
 

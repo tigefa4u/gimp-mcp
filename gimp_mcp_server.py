@@ -279,6 +279,9 @@ class MCPServer:
             "context_restore": self._cmd_context_restore,
             "selected_items_get": self._cmd_selected_items_get,
             "selected_items_set": self._cmd_selected_items_set,
+            "metadata_get": self._cmd_metadata_get,
+            "metadata_save": self._cmd_metadata_save,
+            "metadata_load": self._cmd_metadata_load,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5670,6 +5673,99 @@ class MCPServer:
         Gimp.displays_flush()
         result = self._cmd_selected_items_get({"image_id": img.get_id()})["result"]
         result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    # Metadata ---------------------------------------------------------------
+
+    def _metadata_tags(self, meta):
+        def names(getter):
+            try:
+                return sorted(str(tag) for tag in (getattr(meta, getter)() or []))
+            except Exception:
+                return []
+        return {
+            "has_exif": bool(meta.has_exif()),
+            "has_iptc": bool(meta.has_iptc()),
+            "exif_tags": names("get_exif_tags"),
+            "iptc_tags": names("get_iptc_tags"),
+            "xmp_tags": names("get_xmp_tags"),
+        }
+
+    def _cmd_metadata_get(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        meta = img.get_metadata()
+        if meta is None:
+            return {"status": "error", "message": "Image has no metadata"}
+        if params.get("tag"):
+            tag = str(params["tag"])
+            if not meta.has_tag(tag):
+                return {"status": "error", "message": f"Metadata tag {tag!r} not found"}
+            value = meta.get_tag_string(tag)
+            result = {"tag": tag, "value": value}
+            try:
+                result["type"] = meta.get_tag_type(tag)
+            except Exception:
+                pass
+            return {"status": "success", "result": result}
+        result = self._metadata_tags(meta)
+        result["xml"] = meta.serialize() if params.get("include_xml", True) else None
+        return {"status": "success", "result": result}
+
+    def _cmd_metadata_save(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path = params.get("path")
+        if not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        meta = img.get_metadata()
+        if meta is None:
+            return {"status": "error", "message": "Image has no metadata"}
+        try:
+            xml = meta.serialize()
+        except Exception as e:
+            return {"status": "error", "message": f"Could not serialize metadata: {e}"}
+        path = os.path.abspath(os.path.expanduser(str(path)))
+        parent = os.path.dirname(path)
+        if parent and not os.path.exists(parent):
+            os.makedirs(parent, exist_ok=True)
+        try:
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(xml)
+        except OSError as e:
+            return {"status": "error", "message": f"Could not write {path}: {e}"}
+        return {"status": "success", "result": {"path": path, "bytes": len(xml.encode("utf-8"))}}
+
+    def _cmd_metadata_load(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path = params.get("path")
+        if not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        path = os.path.abspath(os.path.expanduser(str(path)))
+        if not os.path.exists(path):
+            return {"status": "error", "message": f"File not found: {path}"}
+        try:
+            with open(path, encoding="utf-8") as handle:
+                xml = handle.read()
+            if "<metadata" not in xml:
+                return {"status": "error",
+                        "message": f"Not a metadata XML document: {path} (expected GIMP serialize output)"}
+            meta = Gimp.Metadata.deserialize(xml)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not parse metadata: {e}"}
+        if meta is None:
+            return {"status": "error", "message": "Could not deserialize metadata"}
+        try:
+            img.set_metadata(meta)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not apply metadata: {e}"}
+        current = img.get_metadata()
+        result = self._metadata_tags(current) if current is not None else {"has_exif": False, "has_iptc": False}
+        result["loaded_from"] = path
         return {"status": "success", "result": result}
 
     def _cmd_select_polygon(self, params):

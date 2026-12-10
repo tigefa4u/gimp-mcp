@@ -348,6 +348,9 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_context_restore` | Restore a context snapshot, reporting partial failures |
 | `gimp_get_selected_items` | Report selected layer/channel/path/drawable ids |
 | `gimp_set_selected_items` | Select channels and/or paths by id |
+| `gimp_get_metadata` | Read EXIF/IPTC/XMP tags, a tag value, or the metadata XML |
+| `gimp_save_metadata` | Write image metadata as XML |
+| `gimp_load_metadata` | Apply metadata XML from a file |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

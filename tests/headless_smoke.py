@@ -2048,6 +2048,48 @@ def test_context_save_restore_and_selected_items(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_metadata_io(bridge, workdir):
+    section("metadata read, save, and load")
+    own = bridge.ok("image_new", width=10, height=10, fill_type="WHITE")
+    image_id = own["image_id"]
+    second = None
+    meta_path = os.path.join(workdir, "meta-sidecar.xml")
+    bad_path = os.path.join(workdir, "meta-broken.xml")
+    try:
+        meta = bridge.ok("metadata_get", image_id=image_id)
+        check("metadata tags listed", meta["has_exif"] is True
+              and "Exif.Image.ImageWidth" in meta["exif_tags"], str(meta["exif_tags"][:3]))
+        check("metadata xml serialized", meta["xml"].startswith("<?xml"), meta["xml"][:30])
+        tag = bridge.ok("metadata_get", image_id=image_id, tag="Exif.Image.ImageWidth")
+        check("metadata tag value", tag["value"] == "10", str(tag))
+        check("unknown tag refused", "not found" in bridge.err(
+            "metadata_get", image_id=image_id, tag="Exif.Image.DoesNotExist"))
+
+        saved = bridge.ok("metadata_save", image_id=image_id, path=meta_path)
+        check("metadata saved", saved["bytes"] > 0 and os.path.exists(meta_path), str(saved))
+        with open(meta_path, encoding="utf-8") as handle:
+            check("sidecar is xml", handle.read(5) == "<?xml")
+
+        second = bridge.ok("image_new", width=7, height=9, fill_type="WHITE")
+        loaded = bridge.ok("metadata_load", image_id=second["image_id"], path=meta_path)
+        check("metadata loaded", loaded["has_exif"] is True
+              and len(loaded["exif_tags"]) > 0, str(loaded["exif_tags"][:3]))
+        check("load validates the file", "File not found" in bridge.err(
+            "metadata_load", image_id=second["image_id"], path="/nonexistent/meta.xml"))
+
+        with open(bad_path, "w", encoding="utf-8") as handle:
+            handle.write("not xml at all")
+        check("broken metadata refused", "metadata XML document" in bridge.err(
+            "metadata_load", image_id=second["image_id"], path=bad_path))
+    finally:
+        for path in (meta_path, bad_path):
+            if os.path.exists(path):
+                os.unlink(path)
+        if second is not None:
+            bridge.ok("close_image", image_id=second["image_id"])
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2124,6 +2166,7 @@ def main():
         test_text_advanced_and_channel_attrs(bridge)
         test_layer_modes_and_pick_color(bridge)
         test_context_save_restore_and_selected_items(bridge)
+        test_metadata_io(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

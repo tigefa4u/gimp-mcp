@@ -22,6 +22,9 @@
 
 ## Features
 
+Plug-in version **0.5.0** — see [CHANGELOG.md](CHANGELOG.md) for the
+release history and known gaps.
+
 - **GIMP 3.x Support**: Native GObject Introspection bindings (`gi.repository.Gimp`, `Gegl`, `GLib`, `Gtk`). GIMP 2.10 is not supported.
 - **Interactive Control GUI**: When started from GIMP's menu, a lightweight status window appears showing connection state, live activity logs, and a Stop button without blocking or freezing GIMP.
 - **Headless & Batch Support**: Can also run headlessly in batch mode or automated workflows using `gimp-console`.

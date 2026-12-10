@@ -13,6 +13,7 @@ need Pillow; without it they are skipped and reported as such.
 
 import argparse
 import base64
+import re
 import json
 import os
 import shutil
@@ -160,6 +161,12 @@ def test_basics(bridge):
           str(status.get("gimp_version")))
     check("server is running", status.get("server_running") is True)
     check("images_open is an int", isinstance(status.get("images_open"), int))
+    client_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gimp_mcp_client.py")
+    with open(client_path, encoding="utf-8") as handle:
+        client_version = re.search(r'^__version__ = "([^"]+)"', handle.read(), re.MULTILINE)
+    check("plugin version matches the client", client_version is not None
+          and status.get("plugin_version") == client_version.group(1),
+          f"{status.get('plugin_version')} vs {client_version.group(1) if client_version else None}")
 
 
 def test_drawables(bridge, workdir):

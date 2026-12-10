@@ -17,6 +17,8 @@ from mcp.server.fastmcp import FastMCP, Context
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("GimpMCPClient")
 
+__version__ = "0.5.0"
+
 DEFAULT_HOST = os.environ.get("GIMP_MCP_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("GIMP_MCP_PORT", "9876"))
 # The GIMP plugin guards each command with a 60s main-loop wait; leave margin

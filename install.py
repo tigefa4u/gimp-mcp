@@ -79,6 +79,15 @@ def install_plugin(symlink=False):
     gimp_bin, gimp_ver = get_gimp_version()
     print(f"Detected GIMP: {gimp_ver or 'Not found in PATH'}"
           + (f" ({gimp_bin})" if gimp_bin else ""))
+    version_match = None
+    try:
+        with open(src_file, encoding="utf-8") as handle:
+            import re as _re
+            version_match = _re.search(r'^PLUGIN_VERSION = "([^"]+)"', handle.read(), _re.MULTILINE)
+    except OSError:
+        pass
+    if version_match:
+        print(f"Plug-in version: {version_match.group(1)}")
     major = major_version(gimp_ver)
     if major == 2:
         print("Error: this plug-in targets GIMP 3.x only; GIMP 2.10 has a different")

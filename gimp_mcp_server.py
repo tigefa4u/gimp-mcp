@@ -20,6 +20,8 @@ import io
 import traceback
 import logging
 
+PLUGIN_VERSION = "0.5.0"
+
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("GimpMCPServerPlugin")
 
@@ -461,6 +463,7 @@ class MCPServer:
             "status": "success",
             "result": {
                 "gimp_version": Gimp.version(),
+                "plugin_version": PLUGIN_VERSION,
                 "server_running": self.is_running,
                 "images_open": len(Gimp.get_images())
             }

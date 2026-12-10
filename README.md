@@ -129,6 +129,10 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 
 ## Available MCP Tools
 
+The full per-tool reference (239 tools with signatures and descriptions) is
+generated into [docs/TOOLS.md](docs/TOOLS.md) by
+`python3 tools/generate_tool_reference.py`.
+
 | Tool | Description |
 |------|-------------|
 | `gimp_status` | Check if GIMP is connected, get GIMP version and open canvas count |
@@ -450,6 +454,20 @@ Contributions to GIMP-MCP are welcome! Whether you are fixing bugs, improving GI
 
 4. **Submit a Pull Request**:
    Describe the problem you are solving, the changes made, and steps to test.
+
+---
+
+## Security
+
+- `gimp_run_python`, `gimp_call_method`, and `gimp_execute_pdb` execute
+  arbitrary code with the user's privileges. Treat the MCP server as a local
+  automation surface for a GIMP you are driving yourself.
+- The bridge listens on `127.0.0.1` only and has **no authentication**: any
+  local process that can connect can drive GIMP (write files, run Python).
+  Do not expose the port through a tunnel, container port mapping, or firewall
+  rule.
+- The server picks port 9876 by default; `GIMP_MCP_PORT` changes it on both
+  sides. Test instances use 9877 so they never touch a live session.
 
 ---
 

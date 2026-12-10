@@ -11,12 +11,37 @@ import subprocess
 import glob
 
 
+GIMP_BINARIES = ("gimp", "gimp-3.2", "gimp-3.0", "gimp-2.10")
+
+
+def find_gimp_binary():
+    for name in GIMP_BINARIES:
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
+
 def get_gimp_version():
+    binary = find_gimp_binary()
+    if not binary:
+        return None, None
     try:
-        out = subprocess.check_output(["gimp", "--version"], stderr=subprocess.STDOUT, text=True).strip()
-        return out
+        out = subprocess.check_output([binary, "--version"], stderr=subprocess.STDOUT, text=True).strip()
+        return binary, out
     except Exception:
+        return binary, None
+
+
+def major_version(version_text):
+    """Return the GIMP major version from an --version line, or None."""
+    if not version_text:
         return None
+    for token in version_text.split():
+        head = token.split(".")[0]
+        if head.isdigit():
+            return int(head)
+    return None
 
 
 def find_gimp_plugin_dir():
@@ -51,8 +76,19 @@ def install_plugin(symlink=False):
         print(f"Error: Source file '{src_file}' not found.")
         sys.exit(1)
 
-    gimp_ver = get_gimp_version()
-    print(f"Detected GIMP: {gimp_ver or 'Not found in PATH'}")
+    gimp_bin, gimp_ver = get_gimp_version()
+    print(f"Detected GIMP: {gimp_ver or 'Not found in PATH'}"
+          + (f" ({gimp_bin})" if gimp_bin else ""))
+    major = major_version(gimp_ver)
+    if major == 2:
+        print("Error: this plug-in targets GIMP 3.x only; GIMP 2.10 has a different")
+        print("API (no Gimp.PDB / GI bindings). Install GIMP 3.2 or newer.")
+        sys.exit(1)
+    if major is not None and major < 3:
+        print(f"Error: unsupported GIMP major version {major}; GIMP 3.x is required.")
+        sys.exit(1)
+    if major is None and gimp_ver is None:
+        print("Warning: GIMP was not found in PATH; installing for the default 3.2 layout.")
 
     plugin_dir = find_gimp_plugin_dir()
     print(f"Target plug-ins directory: {plugin_dir}")

@@ -282,6 +282,8 @@ class MCPServer:
             "metadata_get": self._cmd_metadata_get,
             "metadata_save": self._cmd_metadata_save,
             "metadata_load": self._cmd_metadata_load,
+            "metadata_set_tag": self._cmd_metadata_set_tag,
+            "metadata_clear_tag": self._cmd_metadata_clear_tag,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5767,6 +5769,53 @@ class MCPServer:
         result = self._metadata_tags(current) if current is not None else {"has_exif": False, "has_iptc": False}
         result["loaded_from"] = path
         return {"status": "success", "result": result}
+
+    def _cmd_metadata_set_tag(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        tag = params.get("tag")
+        value = params.get("value")
+        if not tag or value is None:
+            return {"status": "error", "message": "Provide 'tag' and 'value'"}
+        meta = img.get_metadata()
+        if meta is None:
+            return {"status": "error", "message": "Image has no metadata"}
+        kind = str(params.get("kind", "string")).lower()
+        try:
+            if kind == "long":
+                ok = meta.set_tag_long(str(tag), int(value))
+            elif kind in ("string", "text"):
+                ok = meta.set_tag_string(str(tag), str(value))
+            else:
+                return {"status": "error", "message": "kind must be 'string' or 'long'"}
+        except Exception as e:
+            return {"status": "error", "message": f"Could not set tag {tag}: {e}"}
+        if not ok:
+            return {"status": "error",
+                    "message": f"GIMP rejected tag {tag!r} (unknown tag or invalid value)"}
+        img.set_metadata(meta)
+        return {"status": "success",
+                "result": {"tag": str(tag), "value": meta.get_tag_string(str(tag)), "kind": kind}}
+
+    def _cmd_metadata_clear_tag(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        tag = params.get("tag")
+        if not tag:
+            return {"status": "error", "message": "Missing 'tag'"}
+        meta = img.get_metadata()
+        if meta is None:
+            return {"status": "error", "message": "Image has no metadata"}
+        if not meta.has_tag(str(tag)):
+            return {"status": "error", "message": f"Metadata tag {tag!r} not found"}
+        try:
+            meta.clear_tag(str(tag))
+        except Exception as e:
+            return {"status": "error", "message": f"Could not clear tag {tag}: {e}"}
+        img.set_metadata(meta)
+        return {"status": "success", "result": {"tag": str(tag), "cleared": True}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

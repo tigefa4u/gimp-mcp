@@ -351,6 +351,8 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_get_metadata` | Read EXIF/IPTC/XMP tags, a tag value, or the metadata XML |
 | `gimp_save_metadata` | Write image metadata as XML |
 | `gimp_load_metadata` | Apply metadata XML from a file |
+| `gimp_set_metadata_tag` | Set an EXIF/IPTC/XMP tag (string or long) |
+| `gimp_clear_metadata_tag` | Remove a metadata tag |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

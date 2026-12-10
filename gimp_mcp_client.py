@@ -2549,6 +2549,19 @@ def gimp_load_metadata(image_id: int, path: str) -> str:
     """Read metadata XML from a file and apply it to the image."""
     return execute_cmd("metadata_load", {"image_id": image_id, "path": path})
 
+@mcp.tool()
+def gimp_set_metadata_tag(image_id: int, tag: str, value: str | int,
+                          kind: str = "string") -> str:
+    """Set an EXIF/IPTC/XMP tag on the image metadata (kind: string or long)."""
+    return execute_cmd("metadata_set_tag", {"image_id": image_id, "tag": tag,
+                                            "value": value, "kind": kind})
+
+
+@mcp.tool()
+def gimp_clear_metadata_tag(image_id: int, tag: str) -> str:
+    """Remove a tag from the image metadata."""
+    return execute_cmd("metadata_clear_tag", {"image_id": image_id, "tag": tag})
+
 
 # Backward compatibility tool
 @mcp.tool()

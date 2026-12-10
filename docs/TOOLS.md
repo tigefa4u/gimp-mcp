@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-248 first-class MCP tools. Every tool returns a JSON object; errors
+250 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -26,6 +26,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_bucket_fill`](#gimp-bucket-fill)
 - [`gimp_call_method`](#gimp-call-method)
 - [`gimp_channel_to_selection`](#gimp-channel-to-selection)
+- [`gimp_clear_metadata_tag`](#gimp-clear-metadata-tag)
 - [`gimp_clear_selection`](#gimp-clear-selection)
 - [`gimp_close_image`](#gimp-close-image)
 - [`gimp_color_balance`](#gimp-color-balance)
@@ -221,6 +222,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_line_options`](#gimp-set-line-options)
 - [`gimp_set_mask_editing`](#gimp-set-mask-editing)
 - [`gimp_set_mask_visibility`](#gimp-set-mask-visibility)
+- [`gimp_set_metadata_tag`](#gimp-set-metadata-tag)
 - [`gimp_set_palette_entry`](#gimp-set-palette-entry)
 - [`gimp_set_parasite`](#gimp-set-parasite)
 - [`gimp_set_pixel`](#gimp-set-pixel)
@@ -423,6 +425,14 @@ gimp_channel_to_selection(image_id: int, channel_id: int, operation: str = 'REPL
 ```
 
 Turn a channel into the image selection (REPLACE/ADD/SUBTRACT/INTERSECT).
+
+## gimp_clear_metadata_tag
+
+```python
+gimp_clear_metadata_tag(image_id: int, tag: str)
+```
+
+Remove a tag from the image metadata.
 
 ## gimp_clear_selection
 
@@ -2172,6 +2182,14 @@ gimp_set_mask_visibility(layer_id: int, visible: bool = True)
 ```
 
 Show or hide a layer's mask in the canvas.
+
+## gimp_set_metadata_tag
+
+```python
+gimp_set_metadata_tag(image_id: int, tag: str, value: str | int, kind: str = 'string')
+```
+
+Set an EXIF/IPTC/XMP tag on the image metadata (kind: string or long).
 
 ## gimp_set_palette_entry
 

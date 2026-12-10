@@ -2090,6 +2090,45 @@ def test_metadata_io(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_metadata_editing(bridge, workdir):
+    section("metadata tag editing and export preservation")
+    own = bridge.ok("image_new", width=10, height=10, fill_type="WHITE")
+    image_id = own["image_id"]
+    loaded_id = None
+    jpg = os.path.join(workdir, "meta-artist.jpg")
+    try:
+        set_tag = bridge.ok("metadata_set_tag", image_id=image_id,
+                            tag="Exif.Image.Artist", value="gimp-mcp-test")
+        check("metadata tag set", set_tag["value"] == "gimp-mcp-test", str(set_tag))
+        read = bridge.ok("metadata_get", image_id=image_id, tag="Exif.Image.Artist")
+        check("metadata tag stored", read["value"] == "gimp-mcp-test", str(read))
+        check("unknown tag refused", "rejected" in bridge.err(
+            "metadata_set_tag", image_id=image_id, tag="Not.A.Tag", value="x"))
+        check("kind validated", "kind must be" in bridge.err(
+            "metadata_set_tag", image_id=image_id, tag="Exif.Image.Artist", value="x", kind="blob"))
+
+        bridge.ok("export_image", image_id=image_id, path=jpg,
+                  options={"include-exif": True, "include-xmp": True})
+        loaded = bridge.ok("file_load", path=jpg)
+        loaded_id = loaded["image_id"]
+        preserved = bridge.ok("metadata_get", image_id=loaded_id, tag="Exif.Image.Artist")
+        check("EXIF preserved on export", preserved["value"] == "gimp-mcp-test", str(preserved))
+
+        bridge.ok("metadata_clear_tag", image_id=image_id, tag="Exif.Image.Artist")
+        check("metadata tag cleared", "not found" in bridge.err(
+            "metadata_get", image_id=image_id, tag="Exif.Image.Artist"))
+        check("clear validates presence", "not found" in bridge.err(
+            "metadata_clear_tag", image_id=image_id, tag="Exif.Image.Artist"))
+        check("missing tag refused", "Provide 'tag'" in bridge.err(
+            "metadata_set_tag", image_id=image_id, value="x"))
+    finally:
+        if os.path.exists(jpg):
+            os.unlink(jpg)
+        if loaded_id is not None:
+            bridge.ok("close_image", image_id=loaded_id)
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2167,6 +2206,7 @@ def main():
         test_layer_modes_and_pick_color(bridge)
         test_context_save_restore_and_selected_items(bridge)
         test_metadata_io(bridge, workdir)
+        test_metadata_editing(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

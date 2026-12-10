@@ -254,6 +254,15 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_set_group_expanded` | Collapse or expand a group in the layer list |
 | `gimp_merge_group` | Merge a group's children into one layer (keeps the image's other layers) |
 | `gimp_set_layer_locks` | Set alpha, content, position, or visibility locks on a layer |
+| `gimp_copy` | Copy a layer selection (or the whole visible image) to the clipboard |
+| `gimp_cut` | Cut the selection out of a layer into the clipboard |
+| `gimp_paste` | Paste the clipboard as a new layer, anchored by default |
+| `gimp_paste_as_new_image` | Paste the clipboard into a new image |
+| `gimp_copy_to_buffer` | Copy into a named buffer (GIMP suffixes duplicate names) |
+| `gimp_paste_from_buffer` | Paste a named buffer into a layer |
+| `gimp_list_buffers` | List named buffers |
+| `gimp_rename_buffer` | Rename a named buffer |
+| `gimp_delete_buffer` | Delete a named buffer |
 | `gimp_duplicate_image` | Duplicate a whole image into a new view |
 | `gimp_close_image` | Close an image the server opened (user-opened tabs must be closed in GIMP) |
 | `gimp_open_file` | Open an existing image file from disk |

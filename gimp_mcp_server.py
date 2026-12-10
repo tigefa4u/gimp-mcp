@@ -196,6 +196,15 @@ class MCPServer:
             "group_insert_layer": self._cmd_group_insert_layer,
             "group_set_expanded": self._cmd_group_set_expanded,
             "group_merge": self._cmd_group_merge,
+            "copy": self._cmd_edit_copy,
+            "cut": self._cmd_edit_cut,
+            "paste": self._cmd_edit_paste,
+            "paste_as_new_image": self._cmd_edit_paste_as_new_image,
+            "buffer_copy": self._cmd_buffer_copy,
+            "buffer_paste": self._cmd_buffer_paste,
+            "buffer_list": self._cmd_buffer_list,
+            "buffer_rename": self._cmd_buffer_rename,
+            "buffer_delete": self._cmd_buffer_delete,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -3400,6 +3409,151 @@ class MCPServer:
         return {"status": "success", "result": {"layer_id": layer.get_id(), "changed": changed,
                                                 "locks": {k: v for k, v in self._layer_info(layer).items()
                                                           if k.startswith("lock_")}}}
+
+    # Clipboard and buffers -------------------------------------------------
+
+    def _cmd_edit_copy(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if params.get("copy_visible"):
+            copied = Gimp.edit_copy_visible(img)
+            return {"status": "success", "result": {"copied": bool(copied), "source": "visible"}}
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=True)
+        if err:
+            return err
+        copied = Gimp.edit_copy([layer])
+        return {
+            "status": "success",
+            "result": {"copied": bool(copied), "layer_id": layer.get_id()},
+        }
+
+    def _cmd_edit_cut(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            cut = Gimp.edit_cut([layer])
+        except Exception as e:
+            return {"status": "error", "message": f"Cut failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"cut": bool(cut), "layer_id": layer.get_id()}}
+
+    def _cmd_edit_paste(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            pasted = Gimp.edit_paste(layer, bool(params.get("paste_into", False)))
+        except Exception as e:
+            return {"status": "error", "message": f"Paste failed: {e}"}
+        layers = list(pasted or [])
+        if not layers:
+            return {"status": "error", "message": "Clipboard is empty"}
+        anchored = False
+        if params.get("anchor", True):
+            for item in layers:
+                if item.is_floating_sel():
+                    anchored = Gimp.floating_sel_to_layer(item) or anchored
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "pasted": [self._layer_info(item) for item in layers],
+                "anchored": anchored,
+                "paste_into": bool(params.get("paste_into", False)),
+            },
+        }
+
+    def _cmd_edit_paste_as_new_image(self, params):
+        try:
+            img = Gimp.edit_paste_as_new_image()
+        except Exception as e:
+            return {"status": "error", "message": f"Paste as new image failed: {e}"}
+        if not img:
+            return {"status": "error", "message": "Clipboard is empty"}
+        display_id = self._display_image(img)
+        return {
+            "status": "success",
+            "result": {
+                "image_id": img.get_id(),
+                "name": img.get_name(),
+                "width": img.get_width(),
+                "height": img.get_height(),
+                "display_id": display_id,
+            },
+        }
+
+    def _buffer_names(self):
+        return list(Gimp.buffers_get_name_list(None) or [])
+
+    def _cmd_buffer_copy(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        name = str(params.get("buffer_name") or "buffer")
+        try:
+            actual = Gimp.edit_named_copy([layer], name)
+        except Exception as e:
+            return {"status": "error", "message": f"Copy to buffer failed: {e}"}
+        return {
+            "status": "success",
+            "result": {"buffer": actual, "layer_id": layer.get_id()},
+        }
+
+    def _cmd_buffer_paste(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        name = params.get("buffer_name")
+        if not name:
+            return {"status": "error", "message": "Missing 'buffer_name'"}
+        if str(name) not in self._buffer_names():
+            return {"status": "error", "message": f"Unknown buffer: {name}",
+                    "available": self._buffer_names()}
+        try:
+            pasted = Gimp.edit_named_paste(layer, str(name), bool(params.get("paste_into", False)))
+        except Exception as e:
+            return {"status": "error", "message": f"Paste from buffer failed: {e}"}
+        if not pasted:
+            return {"status": "error", "message": f"Paste from buffer {name} produced no layer"}
+        anchored = False
+        if params.get("anchor", True) and pasted.is_floating_sel():
+            anchored = bool(Gimp.floating_sel_to_layer(pasted))
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"layer": self._layer_info(pasted), "buffer": name, "anchored": anchored},
+        }
+
+    def _cmd_buffer_list(self, params):
+        names = self._buffer_names()
+        prefix = params.get("filter")
+        if prefix:
+            names = [n for n in names if str(prefix).lower() in n.lower()]
+        return {"status": "success", "result": {"count": len(names), "buffers": names}}
+
+    def _cmd_buffer_rename(self, params):
+        name = params.get("buffer_name")
+        new_name = params.get("new_name")
+        if not name or not new_name:
+            return {"status": "error", "message": "Provide 'buffer_name' and 'new_name'"}
+        if str(name) not in self._buffer_names():
+            return {"status": "error", "message": f"Unknown buffer: {name}"}
+        try:
+            actual = Gimp.buffer_rename(str(name), str(new_name))
+        except Exception as e:
+            return {"status": "error", "message": f"Rename failed: {e}"}
+        return {"status": "success", "result": {"renamed_to": actual}}
+
+    def _cmd_buffer_delete(self, params):
+        name = params.get("buffer_name")
+        if not name:
+            return {"status": "error", "message": "Missing 'buffer_name'"}
+        if str(name) not in self._buffer_names():
+            return {"status": "error", "message": f"Unknown buffer: {name}"}
+        deleted = Gimp.buffer_delete(str(name))
+        return {"status": "success", "result": {"deleted": bool(deleted), "buffer": name}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

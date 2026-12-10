@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **162 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **171 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -18,6 +18,8 @@ layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
 layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
 layer_add_alpha, layer_remove_alpha, layer_set_locks,
 group_create, group_insert_layer, group_set_expanded, group_merge,
+copy, cut, paste, paste_as_new_image,
+buffer_copy, buffer_paste, buffer_list, buffer_rename, buffer_delete,
 text_layer_new, text_set, text_set_font, text_set_color,
 text_set_justification, text_set_layout, text_set_outline, text_info, list_fonts,
 get_colors, set_colors, swap_colors, reset_colors,
@@ -119,7 +121,7 @@ first-class tools.
 - [x] Fill with foreground/background/pattern/white/transparent and an explicit color (`gimp-drawable-edit-fill`)
 - [x] Stroke selection (`gimp-drawable-edit-stroke-selection`)
 - [ ] Stroke item, bucket fill, and gradient fill
-- [ ] Edit copy/cut/paste, named buffers, paste as new image/layer
+- [x] Edit copy/cut/paste, paste as new image, named buffers (`gimp_copy`, `gimp_cut`, `gimp_paste`, `gimp_paste_as_new_image`, `gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`); paste creates a layer, so paste-as-new-layer and paste-as-new-image are covered
 - [x] Invert, brightness/contrast, colorize, desaturate, posterize, threshold
 - [ ] Levels, curves, hue/saturation, color balance, equalize, shadows/highlights
 - [ ] Get/set pixel, histogram, thumbnail data
@@ -197,7 +199,7 @@ first-class tools.
 - [ ] Paint method, line style and dash pattern, stroke method (no line-style getter in GIMP 3.2)
 - [ ] Transform direction and emulate-brush-dynamics/paint-fade options
 - [ ] Resource refresh/popups/delete/rename (listing only)
-- [ ] Buffer management (named copy/paste, list, rename, delete)
+- [x] Buffer management: named copy/paste, list, rename, delete (`gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`)
 - [ ] Save/restore plugin context around tools
 
 ### 9. File formats and export
@@ -268,7 +270,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 300 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 317 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -320,12 +322,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Path.stroke_scale()` scales about the stroke origin with no origin argument, and `stroke_rotate()` takes `(center_x, center_y, angle)` — the opposite of the PDB argument order.
 - `Gimp.Layer` also has `get_children()` (it returns an empty list), so group detection must test `isinstance(layer, Gimp.GroupLayer)`; a plain layer otherwise looks like an empty group.
 - `img.reorder_item(layer, group, position)` moves an existing layer into a group; removing and re-inserting is unnecessary. Group merge goes through PDB `gimp-group-layer-merge`, whose single argument is named `group-layer`, not `group`.
+- `gimp-edit-copy`/`gimp-edit-cut` take a `drawables` array, which the PDB config cannot construct, so the handlers call the GI functions `Gimp.edit_copy([drawable])` / `Gimp.edit_cut([drawable])`; `Gimp.edit_paste()` returns a list of floating layers and `Gimp.floating_sel_to_layer(layer)` anchors one.
+- GIMP 3.2 has no `gimp-buffer-list` and no `gimp-edit-paste-as-new-layer`: list buffers with `Gimp.buffers_get_name_list()`, and paste-as-new-layer is the normal `paste` (a paste creates a layer).
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: item/parasite helpers, copy/paste buffers, colour profiles, export-selection and MIME mapping (layer groups and locks are done).
+2. **P1**: item/parasite helpers, colour profiles, export-selection and MIME mapping (layer groups, locks, and clipboard/buffers are done).
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

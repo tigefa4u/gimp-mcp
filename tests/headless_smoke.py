@@ -1112,6 +1112,68 @@ def test_groups_and_locks(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_clipboard_and_buffers(bridge):
+    section("clipboard and buffers")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    buffer_name = "gimp-mcp-smoke-buffer"
+    clear = [n for n in bridge.ok("buffer_list")["buffers"] if n.startswith(buffer_name)]
+    for stale in clear:
+        bridge.ok("buffer_delete", buffer_name=stale)
+    pasted_image = None
+    try:
+        check("copy visible", bridge.ok("copy", image_id=image_id, copy_visible=True)["copied"] is True)
+        check("copy needs a layer", "Missing 'layer_id'" in bridge.err(
+            "copy", image_id=image_id))
+        layer_copy = bridge.ok("copy", image_id=image_id, layer_id=layer_id)
+        check("layer copy", layer_copy["copied"] is True, str(layer_copy))
+
+        before = len(bridge.ok("layer_list", image_id=image_id))
+        pasted = bridge.ok("paste", layer_id=layer_id)
+        check("paste anchors a layer", pasted["anchored"] is True and len(pasted["pasted"]) == 1,
+              str(pasted))
+        after = bridge.ok("layer_list", image_id=image_id)
+        check("paste added a layer", len(after) == before + 1, f"{before} -> {len(after)}")
+        check("pasted layer floated then anchored", pasted["pasted"][0]["id"] in
+              [layer["id"] for layer in after], str([layer["id"] for layer in after]))
+
+        copied = bridge.ok("buffer_copy", layer_id=layer_id, buffer_name=buffer_name)
+        check("named buffer created", copied["buffer"].startswith(buffer_name), str(copied))
+        buffers = bridge.ok("buffer_list", filter="smoke-buffer")["buffers"]
+        check("buffer listed", copied["buffer"] in buffers, str(buffers))
+
+        from_buffer = bridge.ok("buffer_paste", layer_id=layer_id, buffer_name=copied["buffer"])
+        check("buffer paste anchored", from_buffer["anchored"] is True
+              and from_buffer["layer"]["id"] is not None, str(from_buffer))
+        check("unknown buffer refused", "Unknown buffer" in bridge.err(
+            "buffer_paste", layer_id=layer_id, buffer_name="no-such-buffer"))
+
+        renamed = bridge.ok("buffer_rename", buffer_name=copied["buffer"],
+                            new_name=buffer_name + "-renamed")
+        check("buffer renamed", renamed["renamed_to"] == buffer_name + "-renamed", str(renamed))
+        check("rename validated", "Unknown buffer" in bridge.err(
+            "buffer_rename", buffer_name="no-such-buffer", new_name="x"))
+
+        deleted = bridge.ok("buffer_delete", buffer_name=renamed["renamed_to"])
+        check("buffer deleted", deleted["deleted"] is True, str(deleted))
+        check("deleted buffer is gone", renamed["renamed_to"] not in bridge.ok("buffer_list")["buffers"])
+        check("delete validated", "Unknown buffer" in bridge.err(
+            "buffer_delete", buffer_name="no-such-buffer"))
+
+        bridge.ok("select_rectangle", image_id=image_id, x=5, y=5, width=10, height=10)
+        check("cut selection", bridge.ok("cut", layer_id=layer_id)["cut"] is True)
+
+        new_image = bridge.ok("paste_as_new_image")
+        pasted_image = new_image["image_id"]
+        check("paste as new image", pasted_image and new_image["width"] > 0, str(new_image))
+    finally:
+        if pasted_image is not None:
+            bridge.ok("close_image", image_id=pasted_image)
+        for stale in [n for n in bridge.ok("buffer_list")["buffers"] if n.startswith(buffer_name)]:
+            bridge.ok("buffer_delete", buffer_name=stale)
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1170,6 +1232,7 @@ def main():
         test_filters(bridge, workdir)
         test_palettes(bridge)
         test_groups_and_locks(bridge)
+        test_clipboard_and_buffers(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

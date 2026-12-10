@@ -1834,6 +1834,65 @@ def gimp_set_layer_locks(layer_id: int, lock_alpha: Optional[bool] = None,
     return execute_cmd("layer_set_locks", params)
 
 
+@mcp.tool()
+def gimp_copy(image_id: int, layer_id: Optional[int] = None, copy_visible: bool = False) -> str:
+    """Copy a layer's selection (or the whole visible image) to the clipboard."""
+    params = {"image_id": image_id, "copy_visible": copy_visible}
+    if layer_id is not None:
+        params["layer_id"] = layer_id
+    return execute_cmd("copy", params)
+
+
+@mcp.tool()
+def gimp_cut(layer_id: int) -> str:
+    """Cut the current selection out of a layer into the clipboard."""
+    return execute_cmd("cut", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_paste(layer_id: int, paste_into: bool = False, anchor: bool = True) -> str:
+    """Paste the clipboard as a new layer (or into the layer when paste_into)."""
+    return execute_cmd("paste", {"layer_id": layer_id, "paste_into": paste_into, "anchor": anchor})
+
+
+@mcp.tool()
+def gimp_paste_as_new_image() -> str:
+    """Paste the clipboard into a new image and show it."""
+    return execute_cmd("paste_as_new_image", {})
+
+
+@mcp.tool()
+def gimp_copy_to_buffer(layer_id: int, buffer_name: str = "buffer") -> str:
+    """Copy a layer's selection into a named buffer (GIMP may suffix the name)."""
+    return execute_cmd("buffer_copy", {"layer_id": layer_id, "buffer_name": buffer_name})
+
+
+@mcp.tool()
+def gimp_paste_from_buffer(layer_id: int, buffer_name: str, paste_into: bool = False,
+                           anchor: bool = True) -> str:
+    """Paste a named buffer into a layer as a floating selection, anchored by default."""
+    return execute_cmd("buffer_paste", {"layer_id": layer_id, "buffer_name": buffer_name,
+                                        "paste_into": paste_into, "anchor": anchor})
+
+
+@mcp.tool()
+def gimp_list_buffers(filter: Optional[str] = None) -> str:
+    """List named buffers, optionally filtered by substring."""
+    return execute_cmd("buffer_list", {"filter": filter})
+
+
+@mcp.tool()
+def gimp_rename_buffer(buffer_name: str, new_name: str) -> str:
+    """Rename a named buffer."""
+    return execute_cmd("buffer_rename", {"buffer_name": buffer_name, "new_name": new_name})
+
+
+@mcp.tool()
+def gimp_delete_buffer(buffer_name: str) -> str:
+    """Delete a named buffer."""
+    return execute_cmd("buffer_delete", {"buffer_name": buffer_name})
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

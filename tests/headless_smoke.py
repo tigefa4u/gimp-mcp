@@ -1295,8 +1295,21 @@ def test_color_profiles(bridge, workdir):
               bridge.ok("simulation_set", image_id=image_id, clear=True)["profile"] is None)
         check("simulation validates file", "File not found" in bridge.err(
             "simulation_set", image_id=image_id, path="/nonexistent/smoke.icc"))
+
+        bridge.ok("color_profile_set", image_id=image_id, path=adobe_path)
+        profiled_png = os.path.join(workdir, "profiled.png")
+        bridge.ok("export_image", image_id=image_id, path=profiled_png,
+                  options={"include-color-profile": True})
+        loaded = bridge.ok("file_load", path=profiled_png)
+        loaded_profile = bridge.ok("color_profile_get", image_id=loaded["image_id"])
+        check("colour-managed export embeds the profile",
+              loaded_profile["embedded"] is not None
+              and "Adobe" in loaded_profile["embedded"]["label"],
+              str(loaded_profile["embedded"]))
+        bridge.ok("close_image", image_id=loaded["image_id"])
     finally:
-        for path in (icc_path, os.path.join(workdir, "smoke-adobe.icc")):
+        for path in (icc_path, os.path.join(workdir, "smoke-adobe.icc"),
+                     os.path.join(workdir, "profiled.png")):
             if os.path.exists(path):
                 os.unlink(path)
         bridge.ok("close_image", image_id=image_id)

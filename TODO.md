@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **181 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **183 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -54,7 +54,8 @@ select_contiguous, selection_modify, select_none,
 invert_selection, clear_selection, fill, fill_polygon, stroke_selection,
 crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
 merge_visible_layers, merge_down, duplicate_image, close_image,
-open_file, save_image, export_image, list_export_formats, get_export_options,
+open_file, save_image, export_image, export_selection, list_export_formats,
+get_export_options, format_info,
 apply_filter,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
@@ -214,13 +215,13 @@ first-class tools.
 - [x] GIMP brush/pattern/gradient/palette resource formats (GBR/GIH/PAT/XMC) on the export side
 - [x] Load-format discovery (`gimp_list_load_formats`, 91 loaders); GIMP 3 load procedures take only (run-mode, file), so per-format load options no longer exist
 - [x] Load a file as a layer or as all its layers (`gimp_load_layer`, `gimp_load_layers`)
-- [ ] Export selection only
+- [x] Export selection only (`gimp_export_selection`: duplicates, crops to the selection bounds, exports, discards the copy)
 - [x] XCF save and layered round-trip (`gimp_save_xcf`, `gimp_load_layers`)
 - [x] Read image comment, MIME type, colorspace, EXIF/IPTC tag names, camera fields (`gimp_get_image_metadata`)
 - [x] Set an image comment (`gimp_set_image_comment`; clearing is impossible in 3.2)
 - [ ] Edit EXIF/XMP values and preserve them on export
 - [ ] Raw loaders and thumbnails
-- [ ] MIME-type mapping per format
+- [x] MIME-type and extension mapping per format (`gimp_format_info`; listings carry `mime_types`/`extensions`). GIMP 3.2 exposes no format metadata through GI/PDB, so the table is curated
 
 ### 10. Guides, grids, sample points
 
@@ -274,7 +275,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 353 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 365 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -333,12 +334,14 @@ These are not GIMP features, but they block reliable coverage.
 - Assigning GIMP's built-in sRGB profile does not create an embedded profile (`get_color_profile()` stays None); only a non-default profile such as Adobe RGB is stored. The tools report the effective profile separately.
 - Profile setters take a `Gio.File`, not a path string, and `Gimp.ColorProfile.new_from_file` does too; `Gimp.export_color_profile` is a 0-argument plug-in callback, so exporting writes `get_icc_profile()` bytes instead. The returned ICC blob has its `acsp` signature at offset 36, not 0.
 - `Image.get_simulation_profile()`/`set_simulation_profile()` carry soft-proofing per image (`None` clears it), with `set_simulation_intent()`/`set_simulation_bpc()` alongside.
+- GIMP 3.2 exposes no file-format metadata through GI or the PDB (there is no `Gimp.FileFormat`), so MIME types and extensions come from a curated table in the server; unspecified formats report empty lists and `curated: true`.
+- `gimp-export-selection` does not exist: the tool duplicates the image, crops the copy to the selection bounds, exports it, and deletes the copy (the source image keeps its selection and dimensions).
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: export-selection and MIME mapping (layer groups, locks, clipboard/buffers, parasites, and colour profiles are done).
+2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

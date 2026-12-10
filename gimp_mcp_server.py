@@ -215,6 +215,8 @@ class MCPServer:
             "color_profile_export": self._cmd_color_profile_export,
             "simulation_get": self._cmd_simulation_get,
             "simulation_set": self._cmd_simulation_set,
+            "export_selection": self._cmd_export_selection,
+            "format_info": self._cmd_format_info,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -2698,10 +2700,15 @@ class MCPServer:
             if name.startswith("file-") and name.endswith("-load")
         ]
         formats = sorted(name[len("file-"):-len("-load")] for name in names)
+        def entry(name):
+            key = self._EXPORT_FORMAT_ALIASES.get(name, name)
+            mime_types, extensions = self._FORMAT_META.get(key, ([], []))
+            return {"format": name, "procedure": f"file-{name}-load",
+                    "mime_types": list(mime_types), "extensions": list(extensions)}
         return {
             "status": "success",
             "result": {
-                "formats": [{"format": name, "procedure": f"file-{name}-load"} for name in formats],
+                "formats": [entry(name) for name in formats],
                 "count": len(formats),
                 "note": "GIMP 3 loader procedures take only (run-mode, file); open_file / load_layer detect the format themselves",
             },
@@ -4888,6 +4895,42 @@ class MCPServer:
         "heic": "heif",
         "avif": "heif-av1",
     }
+
+    # GIMP 3.2 exposes no file-format metadata through GI or the PDB (no
+    # Gimp.FileFormat), so MIME types and extensions are curated here.
+    _FORMAT_META = {
+        "png": (["image/png"], [".png"]),
+        "jpeg": (["image/jpeg"], [".jpg", ".jpeg", ".jpe"]),
+        "tiff": (["image/tiff"], [".tif", ".tiff"]),
+        "webp": (["image/webp"], [".webp"]),
+        "gif": (["image/gif"], [".gif"]),
+        "bmp": (["image/bmp"], [".bmp"]),
+        "ico": (["image/x-icon"], [".ico"]),
+        "icns": (["image/x-icns"], [".icns"]),
+        "psd": (["image/vnd.adobe.photoshop"], [".psd"]),
+        "pdf": (["application/pdf"], [".pdf"]),
+        "svg": (["image/svg+xml"], [".svg"]),
+        "xcf": (["image/x-xcf"], [".xcf"]),
+        "heif": (["image/heif", "image/heic"], [".heif", ".heic"]),
+        "heif-av1": (["image/avif"], [".avif"]),
+        "ora": (["image/openraster"], [".ora"]),
+        "tga": (["image/x-tga"], [".tga"]),
+        "dds": (["image/x-dds"], [".dds"]),
+        "exr": (["image/x-exr"], [".exr"]),
+        "hdr": (["image/vnd.radiance"], [".hdr"]),
+        "ps": (["application/postscript"], [".ps"]),
+        "eps": (["application/postscript"], [".eps"]),
+        "ppm": (["image/x-portable-pixmap"], [".ppm"]),
+        "pgm": (["image/x-portable-graymap"], [".pgm"]),
+        "pbm": (["image/x-portable-bitmap"], [".pbm"]),
+        "pnm": (["image/x-portable-anymap"], [".pnm"]),
+        "raw": (["image/x-dcraw"], [".raw"]),
+        "fli": (["video/x-flic"], [".fli", ".flc"]),
+        "gbr": (["image/x-gimp-brush"], [".gbr"]),
+        "gih": (["image/x-gimp-brush-animated"], [".gih"]),
+        "pat": (["image/x-gimp-pattern"], [".pat"]),
+        "xmc": (["image/x-gimp-palette"], [".xmc"]),
+    }
     _EXPORT_STRUCTURAL_ARGS = ("run-mode", "image", "file", "options")
 
     def _export_procedure(self, fmt):
@@ -4915,10 +4958,15 @@ class MCPServer:
 
     def _cmd_list_export_formats(self, params):
         formats = sorted(self._format_names())
+        def entry(name):
+            key = self._EXPORT_FORMAT_ALIASES.get(name, name)
+            mime_types, extensions = self._FORMAT_META.get(key, ([], []))
+            return {"format": name, "procedure": f"file-{name}-export",
+                    "mime_types": list(mime_types), "extensions": list(extensions)}
         return {
             "status": "success",
             "result": {
-                "formats": [{"format": name, "procedure": f"file-{name}-export"} for name in formats],
+                "formats": [entry(name) for name in formats],
                 "count": len(formats),
             },
         }
@@ -4962,20 +5010,12 @@ class MCPServer:
             },
         }
 
-    def _cmd_export_image(self, params):
-        img, err = self._resolve_image(params)
-        if err:
-            return err
-        file_path = params.get("path") or params.get("file_path")
-        if not file_path:
-            return {"status": "error", "message": "Missing 'path'"}
-
+    def _export_to_path(self, img, file_path, fmt=None, options=None):
         file_path = os.path.abspath(os.path.expanduser(str(file_path)))
         parent_dir = os.path.dirname(file_path)
         if parent_dir and not os.path.exists(parent_dir):
             os.makedirs(parent_dir, exist_ok=True)
 
-        fmt = params.get("format")
         if not fmt:
             fmt = os.path.splitext(file_path)[1]
             if not fmt:
@@ -4990,7 +5030,7 @@ class MCPServer:
                 "message": f"No export procedure for format {fmt!r}. Available: {available}",
             }
 
-        options = params.get("options") or {}
+        options = options or {}
         if not isinstance(options, dict):
             return {"status": "error", "message": "'options' must be an object of procedure properties"}
 
@@ -5044,6 +5084,70 @@ class MCPServer:
                 "procedure": proc_name,
                 "options": applied,
                 "exists": os.path.exists(file_path),
+            },
+        }
+
+    def _cmd_export_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        return self._export_to_path(img, file_path, params.get("format"), params.get("options"))
+
+    def _cmd_export_selection(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        file_path = params.get("path") or params.get("file_path")
+        if not file_path:
+            return {"status": "error", "message": "Missing 'path'"}
+        non_empty, x1, y1, x2, y2 = self._selection_bounds(img)
+        if not non_empty:
+            return {"status": "error", "message": "Selection is empty"}
+        width, height = x2 - x1, y2 - y1
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "Selection has no area"}
+        copy = img.duplicate()
+        if not copy:
+            return {"status": "error", "message": "Could not duplicate the image for export"}
+        try:
+            if not copy.crop(width, height, x1, y1):
+                return {"status": "error", "message": "Could not crop the duplicate to the selection"}
+            result = self._export_to_path(copy, file_path, params.get("format"), params.get("options"))
+        finally:
+            try:
+                copy.delete()
+            except Exception:
+                pass
+        if result.get("status") == "success":
+            result["result"]["selection"] = {"x": x1, "y": y1, "width": width, "height": height}
+        return result
+
+    def _cmd_format_info(self, params):
+        fmt = params.get("format")
+        if not fmt:
+            return {"status": "error", "message": "Missing 'format'"}
+        key = str(fmt).lower().lstrip(".")
+        key = self._EXPORT_FORMAT_ALIASES.get(key, key)
+        mime_types, extensions = self._FORMAT_META.get(key, ([], []))
+        load_proc = f"file-{key}-load" if Gimp.get_pdb().procedure_exists(f"file-{key}-load") else None
+        export_proc = self._export_procedure(key)
+        if not load_proc and not export_proc:
+            return {
+                "status": "error",
+                "message": f"Unknown format {fmt!r}; see list_export_formats and list_load_formats",
+            }
+        return {
+            "status": "success",
+            "result": {
+                "format": key,
+                "mime_types": list(mime_types),
+                "extensions": list(extensions),
+                "load_procedure": load_proc,
+                "export_procedure": export_proc,
+                "curated": not mime_types,
             },
         }
 

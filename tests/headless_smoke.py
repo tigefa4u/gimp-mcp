@@ -1295,6 +1295,55 @@ def test_color_profiles(bridge, workdir):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_export_selection_and_mime(bridge, workdir):
+    section("export selection and format metadata")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id = own["image_id"]
+    out = os.path.join(workdir, "selection.png")
+    images_before = len(bridge.ok("image_list"))
+    try:
+        check("empty selection refused", "Selection is empty" in bridge.err(
+            "export_selection", image_id=image_id, path=out))
+        bridge.ok("select_rectangle", image_id=image_id, x=10, y=5, width=20, height=15)
+        exported = bridge.ok("export_selection", image_id=image_id, path=out)
+        check("selection exported", exported["exists"] is True and os.path.getsize(out) > 0, str(exported))
+        check("selection bounds reported", exported["selection"] == {"x": 10, "y": 5, "width": 20, "height": 15},
+              str(exported["selection"]))
+        original = bridge.ok("image_get", image_id=image_id)
+        check("source image untouched", (original["width"], original["height"]) == (40, 30),
+              str((original["width"], original["height"])))
+
+        loaded = bridge.ok("file_load", path=out)
+        loaded_id = loaded["image_id"]
+        check("exported selection has selection size", (loaded["width"], loaded["height"]) == (20, 15),
+              str((loaded["width"], loaded["height"])))
+        bridge.ok("close_image", image_id=loaded_id)
+        remaining = len(bridge.ok("image_list"))
+        check("temporary duplicate cleaned up", remaining == images_before,
+              f"before={images_before} after={remaining}")
+
+        png = bridge.ok("format_info", format="png")
+        check("png mime and extensions", png["mime_types"] == ["image/png"]
+              and png["extensions"] == [".png"], str(png))
+        check("png procedures resolved", png["load_procedure"] == "file-png-load"
+              and png["export_procedure"] == "file-png-export", str(png))
+        jpeg = bridge.ok("format_info", format="jpg")
+        check("format alias resolves", jpeg["format"] == "jpeg"
+              and jpeg["mime_types"] == ["image/jpeg"], str(jpeg))
+        check("unknown format refused", "Unknown format" in bridge.err("format_info", format="nope"))
+
+        listed = bridge.ok("list_export_formats")["formats"]
+        png_entry = [entry for entry in listed if entry["format"] == "png"][0]
+        check("export list carries mime metadata", png_entry["mime_types"] == ["image/png"], str(png_entry))
+        loads = bridge.ok("list_load_formats")["formats"]
+        png_load = [entry for entry in loads if entry["format"] == "png"][0]
+        check("load list carries extensions", png_load["extensions"] == [".png"], str(png_load))
+    finally:
+        if os.path.exists(out):
+            os.unlink(out)
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1356,6 +1405,7 @@ def main():
         test_clipboard_and_buffers(bridge)
         test_parasites(bridge)
         test_color_profiles(bridge, workdir)
+        test_export_selection_and_mime(bridge, workdir)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

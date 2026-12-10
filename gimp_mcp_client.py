@@ -1995,6 +1995,23 @@ def gimp_set_simulation(image_id: int, path: Optional[str] = None, builtin: Opti
         params["bpc"] = bpc
     return execute_cmd("simulation_set", params)
 
+@mcp.tool()
+def gimp_export_selection(image_id: int, path: str, format: Optional[str] = None,
+                          options: Optional[dict] = None) -> str:
+    """Export only the selected area (crops a duplicate, exports it, discards the copy)."""
+    params = {"image_id": image_id, "path": path}
+    if format is not None:
+        params["format"] = format
+    if options is not None:
+        params["options"] = options
+    return execute_cmd("export_selection", params)
+
+
+@mcp.tool()
+def gimp_format_info(format: str) -> str:
+    """Report a format's MIME types, extensions, and load/export procedures."""
+    return execute_cmd("format_info", {"format": format})
+
 
 # Backward compatibility tool
 @mcp.tool()

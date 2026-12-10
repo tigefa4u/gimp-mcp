@@ -246,6 +246,11 @@ class MCPServer:
             "message_handler": self._cmd_message_handler,
             "display_present": self._cmd_display_present,
             "help_topics": self._cmd_list_help_topics,
+            "palette_create": self._cmd_palette_create,
+            "palette_rename": self._cmd_palette_rename,
+            "palette_delete": self._cmd_palette_delete,
+            "resource_rename": self._cmd_resource_rename,
+            "resource_delete": self._cmd_resource_delete,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -4732,6 +4737,109 @@ class MCPServer:
         ]
         topics = sorted(name[len("gimp-help-"):] if name != "gimp-help" else "main" for name in names)
         return {"status": "success", "result": {"topics": topics, "count": len(topics)}}
+
+    # Resource management ----------------------------------------------------
+
+    _RESOURCE_CLASSES = {
+        "palette": lambda: Gimp.Palette,
+        "brush": lambda: Gimp.Brush,
+        "gradient": lambda: Gimp.Gradient,
+        "pattern": lambda: Gimp.Pattern,
+        "font": lambda: Gimp.Font,
+    }
+
+    def _resource_kind(self, kind):
+        key = str(kind or "").lower()
+        if key not in self._RESOURCE_CLASSES:
+            options = ", ".join(sorted(self._RESOURCE_CLASSES))
+            raise ValueError(f"Unknown resource kind {kind!r} (use {options})")
+        return key, self._RESOURCE_CLASSES[key]()
+
+    def _find_resource(self, kind, name):
+        key, cls = self._resource_kind(kind)
+        getter = getattr(cls, "get_by_name", None)
+        if getter is None:
+            return None, {"status": "error", "message": f"{key} resources cannot be looked up by name"}
+        resource = getter(str(name))
+        if not resource:
+            return None, {"status": "error", "message": f"{key} {name!r} not found"}
+        return resource, None
+
+    def _cmd_palette_create(self, params):
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        try:
+            palette = Gimp.Palette.new(str(name))
+        except Exception as e:
+            return {"status": "error", "message": f"Could not create the palette: {e}"}
+        if not palette:
+            return {"status": "error", "message": "Could not create the palette"}
+        return {
+            "status": "success",
+            "result": {"name": palette.get_name(), "color_count": palette.get_color_count(),
+                       "requested_name": str(name)},
+        }
+
+    def _cmd_palette_rename(self, params):
+        name = params.get("name")
+        new_name = params.get("new_name")
+        if not name or not new_name:
+            return {"status": "error", "message": "Provide 'name' and 'new_name'"}
+        palette, err = self._find_resource("palette", name)
+        if err:
+            return err
+        if not palette.rename(str(new_name)):
+            return {"status": "error",
+                    "message": f"Cannot rename palette {name!r} (it may be read-only)"}
+        return {"status": "success", "result": {"name": palette.get_name()}}
+
+    def _cmd_palette_delete(self, params):
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        palette, err = self._find_resource("palette", name)
+        if err:
+            return err
+        if not palette.delete():
+            return {"status": "error",
+                    "message": f"Cannot delete palette {name!r} (it may be read-only)"}
+        return {"status": "success", "result": {"deleted": True, "name": name}}
+
+    def _cmd_resource_rename(self, params):
+        kind = params.get("kind")
+        name = params.get("name")
+        new_name = params.get("new_name")
+        if not name or not new_name:
+            return {"status": "error", "message": "Provide 'name' and 'new_name'"}
+        try:
+            resource, err = self._find_resource(kind, name)
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if err:
+            return err
+        if not resource.rename(str(new_name)):
+            return {"status": "error",
+                    "message": f"Cannot rename {kind} {name!r} (built-in resources are read-only)"}
+        return {"status": "success", "result": {"kind": str(kind).lower(),
+                                                "name": resource.get_name()}}
+
+    def _cmd_resource_delete(self, params):
+        kind = params.get("kind")
+        name = params.get("name")
+        if not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        try:
+            resource, err = self._find_resource(kind, name)
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if err:
+            return err
+        if not resource.delete():
+            return {"status": "error",
+                    "message": f"Cannot delete {kind} {name!r} (built-in resources are read-only)"}
+        return {"status": "success", "result": {"kind": str(kind).lower(),
+                                                "name": name, "deleted": True}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

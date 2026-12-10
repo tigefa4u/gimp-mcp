@@ -2268,6 +2268,35 @@ def gimp_list_help_topics() -> str:
     """List GIMP's help topics (the gimp-help-* procedures)."""
     return execute_cmd("help_topics", {})
 
+@mcp.tool()
+def gimp_create_palette(name: str) -> str:
+    """Create an empty palette resource (GIMP suffixes a duplicate name)."""
+    return execute_cmd("palette_create", {"name": name})
+
+
+@mcp.tool()
+def gimp_rename_palette(name: str, new_name: str) -> str:
+    """Rename a palette resource."""
+    return execute_cmd("palette_rename", {"name": name, "new_name": new_name})
+
+
+@mcp.tool()
+def gimp_delete_palette(name: str) -> str:
+    """Delete a palette resource."""
+    return execute_cmd("palette_delete", {"name": name})
+
+
+@mcp.tool()
+def gimp_rename_resource(kind: str, name: str, new_name: str) -> str:
+    """Rename a resource (palette/brush/gradient/pattern/font)."""
+    return execute_cmd("resource_rename", {"kind": kind, "name": name, "new_name": new_name})
+
+
+@mcp.tool()
+def gimp_delete_resource(kind: str, name: str) -> str:
+    """Delete a resource (palette/brush/gradient/pattern/font)."""
+    return execute_cmd("resource_delete", {"kind": kind, "name": name})
+
 
 # Backward compatibility tool
 @mcp.tool()

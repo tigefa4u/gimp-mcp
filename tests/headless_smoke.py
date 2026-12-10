@@ -1678,6 +1678,56 @@ def test_ui_surface(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_resource_management(bridge):
+    section("palette and resource management")
+    base = "gimp-mcp-res-palette"
+    def drop(name):
+        try:
+            bridge.ok("palette_delete", name=name)
+        except Exception:
+            pass
+    for suffix in ("", " #1", " #2", "-r", "-r2"):
+        drop(base + suffix)
+    created_name = None
+    try:
+        created = bridge.ok("palette_create", name=base)
+        created_name = created["name"]
+        check("palette created", created_name.startswith(base) and created["color_count"] == 0,
+              str(created))
+        check("new palette is empty", bridge.ok("palette_get", palette=created_name)["color_count"] == 0)
+
+        renamed = bridge.ok("palette_rename", name=created_name, new_name=base + "-r")
+        check("palette renamed", renamed["name"] == base + "-r", str(renamed))
+        created_name = renamed["name"]
+        check("renamed palette readable",
+              bridge.ok("palette_get", palette=created_name)["color_count"] == 0)
+        check("rename validates presence", "not found" in bridge.err(
+            "palette_rename", name="gimp-mcp-res-missing", new_name="x"))
+
+        generic = bridge.ok("resource_rename", kind="palette", name=created_name,
+                            new_name=base + "-r2")
+        check("generic rename works", generic["name"] == base + "-r2", str(generic))
+        created_name = generic["name"]
+
+        check("built-in brush cannot be renamed", "read-only" in bridge.err(
+            "resource_rename", kind="brush", name="2. Hardness 050", new_name="x"))
+        check("built-in brush cannot be deleted", "read-only" in bridge.err(
+            "resource_delete", kind="brush", name="2. Hardness 050"))
+        check("unknown kind refused", "Unknown resource kind" in bridge.err(
+            "resource_delete", kind="bogus", name="x"))
+        check("missing resource refused", "not found" in bridge.err(
+            "resource_delete", kind="pattern", name="no-such-pattern"))
+
+        deleted = bridge.ok("resource_delete", kind="palette", name=created_name)
+        check("resource deleted", deleted["deleted"] is True, str(deleted))
+        created_name = None
+        check("deleted palette is gone", "not found" in bridge.err(
+            "palette_delete", name=base + "-r2"))
+    finally:
+        if created_name:
+            drop(created_name)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1746,6 +1796,7 @@ def main():
         test_vector_layers(bridge)
         test_paint_tools(bridge)
         test_ui_surface(bridge)
+        test_resource_management(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

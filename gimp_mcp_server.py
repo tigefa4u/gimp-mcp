@@ -269,6 +269,10 @@ class MCPServer:
             "selection_sharpen": self._cmd_selection_sharpen,
             "selection_flood": self._cmd_selection_flood,
             "set_dither_matrix": self._cmd_set_dither_matrix,
+            "text_set_advanced": self._cmd_text_set_advanced,
+            "channel_info": self._cmd_channel_info,
+            "set_channel_color_tag": self._cmd_set_channel_color_tag,
+            "set_layer_color_tag": self._cmd_set_layer_color_tag,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -542,6 +546,10 @@ class MCPServer:
             "show_mask": layer.get_show_mask(),
             "edit_mask": layer.get_edit_mask(),
         }
+        try:
+            info["color_tag"] = self._enum_name(layer.get_color_tag())
+        except Exception:
+            pass
         parent = layer.get_parent() if hasattr(layer, "get_parent") else None
         info["parent_id"] = parent.get_id() if parent is not None else None
         if self._is_group(layer):
@@ -1158,6 +1166,9 @@ class MCPServer:
             "language": layer.get_language() if hasattr(layer, "get_language") else None,
             "antialias": layer.get_antialias() if hasattr(layer, "get_antialias") else None,
             "outline": self._text_outline_info(layer) if hasattr(layer, "get_outline") else None,
+            "hint_style": self._enum_name(layer.get_hint_style()) if hasattr(layer, "get_hint_style") else None,
+            "outline_dash_offset": layer.get_outline_dash_offset() if hasattr(layer, "get_outline_dash_offset") else None,
+            "outline_direction": self._enum_name(layer.get_outline_direction()) if hasattr(layer, "get_outline_direction") else None,
             "width": layer.get_width(),
             "height": layer.get_height(),
             "offset_x": offsets[1],
@@ -1380,6 +1391,9 @@ class MCPServer:
             "visible": channel.get_visible(),
             "show_masked": channel.get_show_masked(),
             "color": [rgba.red, rgba.green, rgba.blue, rgba.alpha] if rgba else None,
+            "color_tag": self._enum_name(channel.get_color_tag()),
+            "tattoo": channel.get_tattoo(),
+            "type": self._enum_name(channel.type()),
         }
 
     def _channel_of_image(self, img, channel_id):
@@ -5296,6 +5310,100 @@ class MCPServer:
             "result": {"width": width, "height": height, "values": len(values),
                        "reset": width == 0 or height == 0},
         }
+
+    # Text extras and channel attributes -------------------------------------
+
+    def _channel_by_id(self, channel_id):
+        if channel_id is None:
+            return None, {"status": "error", "message": "Missing 'channel_id'"}
+        try:
+            channel = Gimp.Item.get_by_id(int(channel_id))
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": f"Invalid channel_id: {channel_id!r}"}
+        if not channel or not hasattr(channel, "get_show_masked"):
+            return None, {"status": "error", "message": f"Channel {channel_id} not found"}
+        return channel, None
+
+    def _cmd_text_set_advanced(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        try:
+            if params.get("hint_style") is not None:
+                style = self._context_enum(params["hint_style"], Gimp.TextHintStyle, "hint style")
+                if not layer.set_hint_style(style):
+                    return {"status": "error", "message": "Could not set the hint style"}
+                changed["hint_style"] = style.name
+            if params.get("outline_dash_offset") is not None:
+                offset = float(params["outline_dash_offset"])
+                if offset < 0:
+                    return {"status": "error", "message": "outline_dash_offset must not be negative"}
+                layer.set_outline_dash_offset(offset)
+                changed["outline_dash_offset"] = offset
+            if params.get("outline_direction") is not None:
+                direction = self._context_enum(params["outline_direction"],
+                                               Gimp.TextOutlineDirection, "outline direction")
+                if not layer.set_outline_direction(direction):
+                    return {"status": "error", "message": "Could not set the outline direction"}
+                changed["outline_direction"] = direction.name
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error",
+                    "message": "Provide hint_style, outline_dash_offset, and/or outline_direction"}
+        Gimp.displays_flush()
+        result = self._text_info(layer, layer.get_image())
+        result["changed"] = changed
+        return {"status": "success", "result": result}
+
+    def _cmd_channel_info(self, params):
+        channel, err = self._channel_by_id(params.get("channel_id"))
+        if err:
+            return err
+        try:
+            width = int(params.get("width", 32))
+            height = int(params.get("height", 32))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "width and height must be integers"}
+        if width <= 0 or height <= 0:
+            return {"status": "error", "message": "width and height must be positive"}
+        result = self._channel_info(channel)
+        try:
+            pixbuf = channel.get_thumbnail(width, height, Gimp.PixbufTransparency.KEEP_ALPHA)
+            if pixbuf is not None:
+                result["thumbnail"] = {
+                    "width": pixbuf.get_width(), "height": pixbuf.get_height(),
+                    "png_base64": base64.b64encode(self._pixbuf_png(pixbuf)).decode("ascii"),
+                }
+        except Exception:
+            pass
+        return {"status": "success", "result": result}
+
+    def _cmd_set_channel_color_tag(self, params):
+        channel, err = self._channel_by_id(params.get("channel_id"))
+        if err:
+            return err
+        try:
+            tag = self._context_enum(params.get("tag"), Gimp.ColorTag, "color tag")
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not channel.set_color_tag(tag):
+            return {"status": "error", "message": "Could not set the channel color tag"}
+        return {"status": "success",
+                "result": {"channel_id": channel.get_id(), "color_tag": tag.name}}
+
+    def _cmd_set_layer_color_tag(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        try:
+            tag = self._context_enum(params.get("tag"), Gimp.ColorTag, "color tag")
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not layer.set_color_tag(tag):
+            return {"status": "error", "message": "Could not set the layer color tag"}
+        return {"status": "success", "result": {"layer_id": layer.get_id(), "color_tag": tag.name}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

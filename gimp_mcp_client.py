@@ -2442,6 +2442,38 @@ def gimp_set_dither_matrix(width: int, height: int, matrix: Optional[list] = Non
         params["matrix"] = matrix
     return execute_cmd("set_dither_matrix", params)
 
+@mcp.tool()
+def gimp_set_text_advanced(layer_id: int, hint_style: Optional[str] = None,
+                           outline_dash_offset: Optional[float] = None,
+                           outline_direction: Optional[str] = None) -> str:
+    """Set a text layer's hint style, outline dash offset, or outline direction."""
+    params = {"layer_id": layer_id}
+    for key, value in (("hint_style", hint_style),
+                       ("outline_dash_offset", outline_dash_offset),
+                       ("outline_direction", outline_direction)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("text_set_advanced", params)
+
+
+@mcp.tool()
+def gimp_get_channel_info(channel_id: int, width: int = 32, height: int = 32) -> str:
+    """Report a channel's attributes plus a base64 PNG thumbnail."""
+    return execute_cmd("channel_info", {"channel_id": channel_id, "width": width,
+                                        "height": height})
+
+
+@mcp.tool()
+def gimp_set_channel_color_tag(channel_id: int, tag: str) -> str:
+    """Set a channel's colour tag (NONE/RED/ORANGE/YELLOW/GREEN/BLUE/VIOLET/GRAY/BROWN)."""
+    return execute_cmd("set_channel_color_tag", {"channel_id": channel_id, "tag": tag})
+
+
+@mcp.tool()
+def gimp_set_layer_color_tag(layer_id: int, tag: str) -> str:
+    """Set a layer's colour tag."""
+    return execute_cmd("set_layer_color_tag", {"layer_id": layer_id, "tag": tag})
+
 
 # Backward compatibility tool
 @mcp.tool()

@@ -1892,6 +1892,54 @@ def test_selection_helpers_and_dither(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_text_advanced_and_channel_attrs(bridge):
+    section("text extras and channel attributes")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        text = bridge.ok("text_layer_new", image_id=image_id, text="Hi", size=20)
+        text_id = text["layer_id"]
+        info = bridge.ok("text_info", layer_id=text_id)
+        check("text info reports hint style", info["hint_style"] in ("FULL", "MEDIUM", "SLIGHT", "NONE"),
+              str(info["hint_style"]))
+        advanced = bridge.ok("text_set_advanced", layer_id=text_id, hint_style="NONE",
+                             outline_dash_offset=2.5, outline_direction="OUTER")
+        check("text extras set", advanced["hint_style"] == "NONE"
+              and advanced["outline_dash_offset"] == 2.5
+              and advanced["outline_direction"] == "OUTER", str(advanced.get("changed")))
+        check("hint style validated", "Unknown hint style" in bridge.err(
+            "text_set_advanced", layer_id=text_id, hint_style="BOGUS"))
+        check("empty text request refused", "Provide hint_style" in bridge.err(
+            "text_set_advanced", layer_id=text_id))
+
+        channel = bridge.ok("create_channel", image_id=image_id, name="smoke-channel",
+                            width=10, height=10)
+        info = bridge.ok("channel_info", channel_id=channel["id"])
+        check("channel info attributes", info["color_tag"] == "NONE"
+              and isinstance(info["tattoo"], int) and info["type"], str(info))
+        check("channel thumbnail", info.get("thumbnail", {}).get("png_base64", "")[:4] != "",
+              str(info.get("thumbnail", {}).get("width")))
+        check("channel info validates id", "not found" in bridge.err(
+            "channel_info", channel_id=999999))
+
+        tagged = bridge.ok("set_channel_color_tag", channel_id=channel["id"], tag="BLUE")
+        check("channel tag set", tagged["color_tag"] == "BLUE", str(tagged))
+        check("channel tag reflected",
+              bridge.ok("channel_info", channel_id=channel["id"])["color_tag"] == "BLUE")
+        check("channel tag validated", "Unknown color tag" in bridge.err(
+            "set_channel_color_tag", channel_id=channel["id"], tag="BOGUS"))
+
+        layer_tag = bridge.ok("set_layer_color_tag", layer_id=layer_id, tag="ORANGE")
+        check("layer tag set", layer_tag["color_tag"] == "ORANGE", str(layer_tag))
+        listed = [layer for layer in bridge.ok("layer_list", image_id=image_id)
+                  if layer["id"] == layer_id][0]
+        check("layer tag in layer info", listed["color_tag"] == "ORANGE", str(listed.get("color_tag")))
+        check("layer tag validated", "Unknown color tag" in bridge.err(
+            "set_layer_color_tag", layer_id=layer_id, tag="BOGUS"))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1965,6 +2013,7 @@ def main():
         test_context_options(bridge)
         test_item_transforms(bridge)
         test_selection_helpers_and_dither(bridge)
+        test_text_advanced_and_channel_attrs(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

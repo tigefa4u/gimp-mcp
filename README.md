@@ -334,6 +334,10 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_selection_sharpen` | Sharpen the selection mask (drop anti-aliasing) |
 | `gimp_selection_flood` | Fill holes in the selection mask |
 | `gimp_set_dither_matrix` | Set/reset the dither matrix for indexed conversions |
+| `gimp_set_text_advanced` | Set hint style, outline dash offset, or outline direction |
+| `gimp_get_channel_info` | Channel attributes (tag, tattoo, type) plus a PNG thumbnail |
+| `gimp_set_channel_color_tag` | Set a channel's colour tag |
+| `gimp_set_layer_color_tag` | Set a layer's colour tag |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

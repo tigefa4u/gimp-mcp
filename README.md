@@ -249,6 +249,11 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_flatten_image` | Merge every visible layer into one |
 | `gimp_merge_visible_layers` | Flatten visible layers with a chosen merge type |
 | `gimp_merge_down` | Merge a layer into the one below |
+| `gimp_create_group` | Create an empty layer group at a stack position |
+| `gimp_insert_layer_into_group` | Move an existing layer into a group |
+| `gimp_set_group_expanded` | Collapse or expand a group in the layer list |
+| `gimp_merge_group` | Merge a group's children into one layer (keeps the image's other layers) |
+| `gimp_set_layer_locks` | Set alpha, content, position, or visibility locks on a layer |
 | `gimp_duplicate_image` | Duplicate a whole image into a new view |
 | `gimp_close_image` | Close an image the server opened (user-opened tabs must be closed in GIMP) |
 | `gimp_open_file` | Open an existing image file from disk |

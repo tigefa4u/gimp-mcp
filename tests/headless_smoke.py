@@ -1068,6 +1068,50 @@ def test_escape_hatches(bridge, image_id):
         "call_method", target="image", id=image_id, method="definitely_not_a_method"))
 
 
+def test_groups_and_locks(bridge):
+    section("layer groups and locks")
+    own = bridge.ok("image_new", width=60, height=40, fill_type="WHITE")
+    image_id, bottom = own["image_id"], own["layer_id"]
+    try:
+        group = bridge.ok("group_create", image_id=image_id, name="Group")
+        check("group created", group["is_group"] is True and group["children"] == [], str(group))
+        check("group sits at top level", group["parent_id"] is None, str(group["parent_id"]))
+
+        child = bridge.ok("layer_new", image_id=image_id, name="child", width=30, height=30)
+        moved = bridge.ok("group_insert_layer", image_id=image_id, group_id=group["id"],
+                          layer_id=child["layer_id"])
+        check("layer moved into group", moved["inserted"] is True and len(moved["children"]) == 1,
+              str(moved["children"]))
+        check("child reports its group parent", moved["children"][0]["id"] == child["layer_id"]
+              and moved["children"][0]["parent_id"] == group["id"], str(moved["children"][0]))
+        message = bridge.err("group_insert_layer", image_id=image_id, group_id=group["id"],
+                             layer_id=child["layer_id"], position=5)
+        check("child position validated", "between 0 and 1" in message, message[:80])
+
+        collapsed = bridge.ok("group_set_expanded", group_id=group["id"], expanded=False)
+        check("group collapsed", collapsed["expanded"] is False, str(collapsed))
+        check("group expanded again",
+              bridge.ok("group_set_expanded", group_id=group["id"], expanded=True)["expanded"] is True)
+
+        locked = bridge.ok("layer_set_locks", layer_id=child["layer_id"],
+                           lock_alpha=True, lock_content=True)
+        check("locks applied", locked["locks"].get("lock_alpha") is True
+              and locked["locks"].get("lock_content") is True, str(locked["locks"]))
+        check("empty lock request refused", "Provide lock_alpha" in bridge.err(
+            "layer_set_locks", layer_id=child["layer_id"]))
+        check("non-group cannot take a child", "not a group layer" in bridge.err(
+            "group_insert_layer", image_id=image_id, group_id=bottom, layer_id=child["layer_id"]))
+
+        merged = bridge.ok("group_merge", group_id=group["id"])
+        check("group merged", merged["merged_children"] == 1 and merged["id"] != group["id"], str(merged))
+        layers = bridge.ok("layer_list", image_id=image_id)
+        check("merged group left the stack", all(layer["id"] != group["id"] for layer in layers),
+              str([layer["id"] for layer in layers]))
+        check("merge kept the other layers", merged["layers"] == 2, str(merged["layers"]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")

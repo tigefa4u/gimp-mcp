@@ -452,6 +452,9 @@ class MCPServer:
         layers = [self._layer_info(l) for l in img.get_layers()]
         return {"status": "success", "result": layers}
 
+    def _is_group(self, layer):
+        return isinstance(layer, Gimp.GroupLayer)
+
     def _layer_info(self, layer):
         mask = layer.get_mask()
         info = {
@@ -466,6 +469,24 @@ class MCPServer:
             "show_mask": layer.get_show_mask(),
             "edit_mask": layer.get_edit_mask(),
         }
+        parent = layer.get_parent() if hasattr(layer, "get_parent") else None
+        info["parent_id"] = parent.get_id() if parent is not None else None
+        if self._is_group(layer):
+            info["is_group"] = True
+            info["expanded"] = bool(layer.get_expanded())
+            info["children"] = [
+                {"id": child.get_id(), "name": child.get_name(), "is_group": self._is_group(child)}
+                for child in layer.get_children()
+            ]
+        else:
+            info["is_group"] = False
+        for lock in ("alpha", "content", "position", "visibility"):
+            getter = getattr(layer, f"get_lock_{lock}", None)
+            if getter is not None:
+                try:
+                    info[f"lock_{lock}"] = bool(getter())
+                except Exception:
+                    pass
         if hasattr(layer, "get_text"):
             info["is_text"] = True
             info["text"] = layer.get_text()
@@ -3265,6 +3286,120 @@ class MCPServer:
             "status": "success",
             "result": {"deleted": True, "index": index, "remaining": palette.get_color_count()},
         }
+
+    # Layer groups and locks ------------------------------------------------
+
+    def _cmd_group_create(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        group = Gimp.GroupLayer.new(img, str(params.get("name", "Group")))
+        if not group:
+            return {"status": "error", "message": "Could not create the group layer"}
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        img.insert_layer(group, None, max(0, position))
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._layer_info(group)}
+
+    def _cmd_group_insert_layer(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        group, err = self._layer_of_image(img, params.get("group_id"), required=True)
+        if err:
+            return err
+        if not self._is_group(group):
+            return {"status": "error", "message": f"Layer {group.get_id()} is not a group layer"}
+        layer, err = self._layer_of_image(img, params.get("layer_id"), required=True)
+        if err:
+            return err
+        if layer.get_id() == group.get_id():
+            return {"status": "error", "message": "A group cannot contain itself"}
+        try:
+            position = int(params.get("position", 0))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "position must be an integer"}
+        child_count = len(group.get_children())
+        if not 0 <= position <= child_count:
+            return {
+                "status": "error",
+                "message": f"position must be between 0 and {child_count}",
+            }
+        ok = img.reorder_item(layer, group, position)
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {
+                "inserted": bool(ok),
+                "layer_id": layer.get_id(),
+                "group_id": group.get_id(),
+                "children": [self._layer_info(child) for child in group.get_children()],
+            },
+        }
+
+    def _cmd_group_set_expanded(self, params):
+        group, err = self._layer_by_id(params.get("group_id"))
+        if err:
+            return err
+        if not self._is_group(group):
+            return {"status": "error", "message": f"Layer {group.get_id()} is not a group layer"}
+        if "expanded" not in params:
+            return {"status": "error", "message": "Missing 'expanded'"}
+        group.set_expanded(bool(params["expanded"]))
+        Gimp.displays_flush()
+        return {
+            "status": "success",
+            "result": {"group_id": group.get_id(), "expanded": bool(group.get_expanded())},
+        }
+
+    def _cmd_group_merge(self, params):
+        group, err = self._layer_by_id(params.get("group_id"))
+        if err:
+            return err
+        if not self._is_group(group):
+            return {"status": "error", "message": f"Layer {group.get_id()} is not a group layer"}
+        img = group.get_image()
+        child_count = len(group.get_children())
+        try:
+            res = self._pdb_run("gimp-group-layer-merge", **{"group-layer": group})
+            merged = res.index(1)
+        except Exception as e:
+            return {"status": "error", "message": f"Group merge failed: {e}"}
+        if not merged:
+            return {"status": "error", "message": "Group merge produced no layer"}
+        Gimp.displays_flush()
+        result = self._layer_info(merged)
+        result["group_id"] = group.get_id()
+        result["merged_children"] = child_count
+        result["layers"] = len(img.get_layers())
+        return {"status": "success", "result": result}
+
+    def _cmd_layer_set_locks(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        changed = {}
+        for lock in ("alpha", "content", "position", "visibility"):
+            key = f"lock_{lock}"
+            if params.get(key) is None:
+                continue
+            setter = getattr(layer, f"set_lock_{lock}", None)
+            if setter is None:
+                return {"status": "error", "message": f"Layer {layer.get_id()} has no {lock} lock"}
+            setter(bool(params[key]))
+            changed[key] = bool(params[key])
+        if not changed:
+            return {
+                "status": "error",
+                "message": "Provide lock_alpha, lock_content, lock_position, and/or lock_visibility",
+            }
+        Gimp.displays_flush()
+        return {"status": "success", "result": {"layer_id": layer.get_id(), "changed": changed,
+                                                "locks": {k: v for k, v in self._layer_info(layer).items()
+                                                          if k.startswith("lock_")}}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

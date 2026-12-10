@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **157 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **162 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -16,7 +16,8 @@ set_layer_visibility, set_layer_opacity, remove_layer, layer_scale,
 layer_resize, layer_resize_to_image, layer_flip, layer_rotate, layer_offset,
 layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
 layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
-layer_add_alpha, layer_remove_alpha,
+layer_add_alpha, layer_remove_alpha, layer_set_locks,
+group_create, group_insert_layer, group_set_expanded, group_merge,
 text_layer_new, text_set, text_set_font, text_set_color,
 text_set_justification, text_set_layout, text_set_outline, text_info, list_fonts,
 get_colors, set_colors, swap_colors, reset_colors,
@@ -96,14 +97,14 @@ first-class tools.
 - [x] Layer masks: create, add, remove, apply or discard
 - [x] Edit/show layer masks (`gimp_set_mask_editing`, `gimp_set_mask_visibility`)
 - [x] Mask from channel: compose `gimp_channel_to_selection` + `gimp_add_layer_mask(mask_type="SELECTION")` — GIMP 3.2 has no direct channel→mask call (`gimp-layer-create-mask` takes only the mask type)
-- [ ] Layer groups: create, merge, expand/collapse
+- [x] Layer groups: create, insert layers, merge, expand/collapse (`gimp_create_group`, `gimp_insert_layer_into_group`, `gimp_merge_group`, `gimp_set_group_expanded`); `layer_info` reports `is_group`, `expanded`, `children`, and `parent_id`
 - [x] Duplicate layer
 - [ ] New layer from drawable/visible/mask
 - [x] Merge down (merge a layer into the one below)
-- [ ] Merge group / flatten group
+- [x] Merge group (`gimp_merge_group`; the image's other layers are kept)
 - [x] Set layer name
 - [ ] Set layer color tag, tattoo, composite mode/space, blend space
-- [ ] Locks: alpha, content, position, visibility
+- [x] Locks: alpha, content, position, visibility (`gimp_set_layer_locks`; reported per layer in `layer_info`)
 - [x] Add/remove alpha channel (`gimp_add_alpha`, `gimp_remove_alpha`)
 - [ ] Link layers (GIMP 3.2): create, set/get file, MIME type
 - [ ] Vector layers (GIMP 3.2): create, update, fill/stroke settings, path
@@ -111,7 +112,7 @@ first-class tools.
 - [ ] Crop layer to selection; align layer
 - [ ] Layer thumbnail and boundary size
 - [ ] Layer filters: list/get/remove/merge, visibility, opacity, operation details
-- [ ] Item visibility/name/parent/children/lock/parasite helpers
+- [ ] Item visibility/name/parent/children/lock/parasite helpers (parent, children, and locks are in `layer_info`; parasites pending)
 
 ### 3. Drawables and painting
 
@@ -267,7 +268,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 287 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 300 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -317,12 +318,14 @@ These are not GIMP features, but they block reliable coverage.
 - Palette entry getters return `(ok, value)` tuples through GI (`get_entry_name`, `add_entry`), so the handlers unwrap them; entry colours stay linear RGBA.
 - Writing palette entries requires an existing palette resource: create one with PDB `gimp-palette-new` and remove it with `Gimp.Palette.get_by_name(name).delete()` (the smoke suite does exactly that instead of touching a user palette).
 - `Path.stroke_scale()` scales about the stroke origin with no origin argument, and `stroke_rotate()` takes `(center_x, center_y, angle)` — the opposite of the PDB argument order.
+- `Gimp.Layer` also has `get_children()` (it returns an empty list), so group detection must test `isinstance(layer, Gimp.GroupLayer)`; a plain layer otherwise looks like an empty group.
+- `img.reorder_item(layer, group, position)` moves an existing layer into a group; removing and re-inserting is unnecessary. Group merge goes through PDB `gimp-group-layer-merge`, whose single argument is named `group-layer`, not `group`.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
-2. **P1**: layer groups, item/lock/parasite helpers, copy/paste buffers, colour profiles, export-selection and MIME mapping.
+2. **P1**: item/parasite helpers, copy/paste buffers, colour profiles, export-selection and MIME mapping (layer groups and locks are done).
 3. **P2**: vector/link layers, painting tools, popups/UI helpers, batch/help procedures.
 
 ## PDB coverage appendix

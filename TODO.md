@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **252 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **253 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -65,6 +65,7 @@ vector_layer_new, vector_layer_get, vector_layer_set_fill,
 vector_layer_set_stroke, vector_layer_refresh, paint,
 progress, message, message_handler, display_present, help_topics,
 palette_create, palette_rename, palette_delete, resource_rename, resource_delete,
+resource_refresh,
 layer_from_visible, layer_from_drawable, layer_thumbnail, layer_bounds,
 selection_translate, align_layer,
 paint_method, line_dash, transform_options, dynamics,
@@ -221,7 +222,7 @@ first-class tools.
 - [x] Create/rename/delete a palette resource (`gimp_create_palette`, `gimp_rename_palette`, `gimp_delete_palette`; duplicate names are auto-suffixed)
 - [x] Paint method (`gimp_paint_method`) and line dash pattern/offset (`gimp_line_dash`); there is still no line-style getter in GIMP 3.2, and the stroke method is not exposed
 - [x] Transform direction and resize mode (`gimp_transform_options`), brush dynamics and paint fade (`gimp_dynamics`: enable, emulate, name, fade length/repeat)
-- [x] Resource rename/delete for palettes, brushes, gradients, patterns, and fonts (`gimp_rename_resource`, `gimp_delete_resource`; built-ins are read-only); resource refresh and popups stay interactive
+- [x] Resource rename/delete (`gimp_rename_resource`, `gimp_delete_resource`; built-ins are read-only) and refresh (`gimp_refresh_resources` for brush/pattern/gradient/palette/font/dynamics); resource popups stay interactive
 - [x] Buffer management: named copy/paste, list, rename, delete (`gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`)
 - [x] Save/restore plugin context around tools (`gimp_context_save`, `gimp_context_restore`: colours, resources, brush, line, sampling, interpolation, paint method, transform, dynamics, fade, dash)
 
@@ -293,7 +294,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 593 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 596 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -376,13 +377,14 @@ These are not GIMP features, but they block reliable coverage.
 - PDB procedures returning `GimpDoubleArray`/`GimpInt32Array` yield an opaque `gobject.GBoxed` with no GI decoder; `gimp_execute_pdb` flags it as `undecodable` with a hint to use the GI method (e.g. `Path.stroke_get_points`) through `gimp_call_method`. `gimp_execute_pdb` now resolves `GimpPath`, `GimpGroupLayer`, `GimpLayerMask`, `GimpTextLayer`, `GimpLinkLayer`, and `GimpVectorLayer` arguments from item ids.
 - `gimp_execute_pdb` accepts resource arguments as names (`GimpBrush`, `GimpGradient`, `GimpPalette`, `GimpPattern`, `GimpFont`) and resolves them with `get_by_name`; an unknown name is a clean `TOOL_ERROR`. Dynamics resources have no GI class, so they remain name-only through `gimp_set_resource`.
 - Client resilience has its own socket-level test (`tests/test_client_resilience.py`, `mise run test-client`): a fake bridge drops the first connection to prove the read-only retry and the no-retry rule for mutating commands. The fake server must close both the `makefile` handle and the socket, or the client waits for its timeout instead of seeing EOF.
+- Resource refresh uses the module-level `Gimp.brushes_refresh`/`patterns_refresh`/`gradients_refresh`/`palettes_refresh`/`fonts_refresh`/`dynamics_refresh` functions (there are no per-resource refresh methods).
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, and colour-managed export are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, and resource refresh are done).
 
 ## PDB coverage appendix
 

@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-252 first-class MCP tools. Every tool returns a JSON object; errors
+253 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -160,6 +160,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_progress`](#gimp-progress)
 - [`gimp_raise_layer`](#gimp-raise-layer)
 - [`gimp_refresh_display`](#gimp-refresh-display)
+- [`gimp_refresh_resources`](#gimp-refresh-resources)
 - [`gimp_refresh_vector_layer`](#gimp-refresh-vector-layer)
 - [`gimp_remove_alpha`](#gimp-remove-alpha)
 - [`gimp_remove_channel`](#gimp-remove-channel)
@@ -1595,6 +1596,14 @@ Flush and update GIMP's display windows so all changes are visible immediately.
 
 Returns:
 - Success status.
+
+## gimp_refresh_resources
+
+```python
+gimp_refresh_resources(kind: Optional[str] = None)
+```
+
+Rescan brush/pattern/gradient/palette/font/dynamics resources (all when omitted).
 
 ## gimp_refresh_vector_layer
 

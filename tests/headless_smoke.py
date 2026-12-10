@@ -2215,6 +2215,18 @@ def test_guide_move_and_mask_access(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_resource_refresh(bridge):
+    section("resource refresh")
+    all_kinds = bridge.ok("resource_refresh")
+    check("all resource kinds refreshed", all(value is True for value in all_kinds["refreshed"].values()),
+          str(all_kinds["refreshed"]))
+    palette = bridge.ok("resource_refresh", kind="palette")
+    check("single resource kind refreshed", palette["kind"] == "palette"
+          and palette["refreshed"] is True, str(palette))
+    check("refresh kind validated", "Unknown resource kind" in bridge.err(
+        "resource_refresh", kind="bogus"))
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2301,6 +2313,7 @@ def main():
         test_metadata_io(bridge, workdir)
         test_metadata_editing(bridge, workdir)
         test_guide_move_and_mask_access(bridge)
+        test_resource_refresh(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

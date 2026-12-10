@@ -2341,6 +2341,11 @@ def gimp_delete_resource(kind: str, name: str) -> str:
     return execute_cmd("resource_delete", {"kind": kind, "name": name})
 
 @mcp.tool()
+def gimp_refresh_resources(kind: Optional[str] = None) -> str:
+    """Rescan brush/pattern/gradient/palette/font/dynamics resources (all when omitted)."""
+    return execute_cmd("resource_refresh", {"kind": kind})
+
+@mcp.tool()
 def gimp_layer_from_visible(image_id: int, name: Optional[str] = None,
                             position: int = 0) -> str:
     """Create a layer from the image's visible projection (merged copy)."""

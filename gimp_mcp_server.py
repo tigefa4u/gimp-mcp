@@ -256,6 +256,7 @@ class MCPServer:
             "palette_delete": self._cmd_palette_delete,
             "resource_rename": self._cmd_resource_rename,
             "resource_delete": self._cmd_resource_delete,
+            "resource_refresh": self._cmd_resource_refresh,
             "layer_from_visible": self._cmd_layer_from_visible,
             "layer_from_drawable": self._cmd_layer_from_drawable,
             "layer_thumbnail": self._cmd_layer_thumbnail,
@@ -5899,6 +5900,34 @@ class MCPServer:
         except Exception:
             pass
         return {"status": "success", "result": result}
+
+    def _cmd_resource_refresh(self, params):
+        refresh = {
+            "brush": Gimp.brushes_refresh,
+            "pattern": Gimp.patterns_refresh,
+            "gradient": Gimp.gradients_refresh,
+            "palette": Gimp.palettes_refresh,
+            "font": Gimp.fonts_refresh,
+            "dynamics": Gimp.dynamics_refresh,
+        }
+        kind = params.get("kind")
+        if kind is None:
+            results = {}
+            for name, fn in refresh.items():
+                try:
+                    results[name] = bool(fn())
+                except Exception as e:
+                    results[name] = f"error: {e}"
+            return {"status": "success", "result": {"refreshed": results}}
+        key = str(kind).lower()
+        if key not in refresh:
+            return {"status": "error",
+                    "message": f"Unknown resource kind {kind!r} (use {', '.join(sorted(refresh))})"}
+        try:
+            ok = bool(refresh[key]())
+        except Exception as e:
+            return {"status": "error", "message": f"Could not refresh {key}: {e}"}
+        return {"status": "success", "result": {"kind": key, "refreshed": ok}}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

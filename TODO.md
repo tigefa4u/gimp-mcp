@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **223 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **227 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -67,6 +67,7 @@ progress, message, message_handler, display_present, help_topics,
 palette_create, palette_rename, palette_delete, resource_rename, resource_delete,
 layer_from_visible, layer_from_drawable, layer_thumbnail, layer_bounds,
 selection_translate, align_layer,
+paint_method, line_dash, transform_options, dynamics,
 execute_pdb, search_pdb, get_pdb_info, run_python, refresh_display,
 call_method, call_api
 ```
@@ -211,8 +212,8 @@ first-class tools.
 - [x] Default context values and reset (`gimp_reset_context`)
 - [x] Palette entries: list, add, set colour/name, delete (`gimp_get_palette`, `gimp_add_palette_entry`, `gimp_set_palette_entry`, `gimp_delete_palette_entry`)
 - [x] Create/rename/delete a palette resource (`gimp_create_palette`, `gimp_rename_palette`, `gimp_delete_palette`; duplicate names are auto-suffixed)
-- [ ] Paint method, line style and dash pattern, stroke method (no line-style getter in GIMP 3.2)
-- [ ] Transform direction and emulate-brush-dynamics/paint-fade options
+- [x] Paint method (`gimp_paint_method`) and line dash pattern/offset (`gimp_line_dash`); there is still no line-style getter in GIMP 3.2, and the stroke method is not exposed
+- [x] Transform direction and resize mode (`gimp_transform_options`), brush dynamics and paint fade (`gimp_dynamics`: enable, emulate, name, fade length/repeat)
 - [x] Resource rename/delete for palettes, brushes, gradients, patterns, and fonts (`gimp_rename_resource`, `gimp_delete_resource`; built-ins are read-only); resource refresh and popups stay interactive
 - [x] Buffer management: named copy/paste, list, rename, delete (`gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`)
 - [ ] Save/restore plugin context around tools
@@ -285,7 +286,7 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Plugin crash detection, bridge reconnect, and a clean error surface
 - [ ] Structured error codes and tracebacks in MCP responses
 - [ ] Timeout policy documented for client and server
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 492 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 504 checks)
 - [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [ ] Tool reference documentation with examples and limitations
@@ -356,13 +357,14 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.progress_cancel()` is an internal step-cancel that takes a callback name and returns False, not a user-facing cancel, so no cancel action is exposed. `Gimp.message()` defaults to the CONSOLE handler (MESSAGE_BOX would be interactive), `Gimp.Display.present()` needs a display id (headless sessions create none), and `Gimp.message_set_handler()` changes a process-global handler.
 - `Gimp.Palette.new(name)` auto-suffixes a duplicate name (`#1`), so the tools return the actual name. Built-in resources refuse `rename()`/`delete()` with `False` rather than raising, which the tools report as read-only.
 - `Gimp.Layer.new_from_visible(image, dest_image, name)` merges the visible projection into a new layer; `new_from_drawable(drawable, dest_image)` copies any drawable. `Drawable.mask_bounds()` reports `non_empty: False` with a full-size box for a fully opaque layer, so `gimp_get_layer_bounds` passes it through as `content_bounds` rather than treating it as empty. There is no drawable crop and `Layer.resize()` only reshapes the box; alignment is computed from the canvas size because `plug-in-align-layers` takes an unconstructable drawables array.
+- `context_list_paint_methods()` returns `(ok, names)`, `context_get_line_dash_pattern()` returns `(ok, dashes)`, and `context_set_paint_method()` returns `False` for an unknown name (validated against the list). `context_set_paint_fade_repeat()` takes a `Gimp.RepeatMode` (NONE/SAWTOOTH/TRIANGULAR/TRUNCATE), not a number.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, and layer helpers are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, and context options are done).
 
 ## PDB coverage appendix
 

@@ -322,6 +322,10 @@ Add GIMP-MCP to your MCP client configuration (e.g., Claude Desktop `claude_desk
 | `gimp_get_layer_bounds` | Report a layer's size, offsets, and content bounds |
 | `gimp_translate_selection` | Move the selection by an integer offset |
 | `gimp_align_layer` | Align a layer to the canvas (left/center/right, top/middle/bottom) |
+| `gimp_paint_method` | Get or set the context paint method |
+| `gimp_line_dash` | Get or set the line dash pattern and offset |
+| `gimp_transform_options` | Get or set transform direction and resize mode |
+| `gimp_dynamics` | Get or set brush dynamics and paint fade options |
 | `gimp_apply_filter` | Apply GEGL filters (e.g. `gegl:gaussian-blur`, `gegl:sepia`) |
 | `gimp_execute_pdb` | Execute any of the 1,000+ GIMP Procedural Database (PDB) commands |
 | `gimp_search_pdb` | Search available PDB procedures by keyword |

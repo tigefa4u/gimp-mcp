@@ -257,6 +257,10 @@ class MCPServer:
             "layer_bounds": self._cmd_layer_bounds,
             "selection_translate": self._cmd_selection_translate,
             "align_layer": self._cmd_align_layer,
+            "paint_method": self._cmd_paint_method,
+            "line_dash": self._cmd_line_dash,
+            "transform_options": self._cmd_transform_options,
+            "dynamics": self._cmd_dynamics,
             "text_layer_new": self._cmd_text_layer_new,
             "text_set": self._cmd_text_set,
             "text_set_font": self._cmd_text_set_font,
@@ -5010,6 +5014,122 @@ class MCPServer:
         return {
             "status": "success",
             "result": {"layer_id": layer.get_id(), "offset_x": offset_x, "offset_y": offset_y},
+        }
+
+    # Context options --------------------------------------------------------
+
+    def _context_enum(self, value, enum_cls, label):
+        name = str(value).upper().replace("-", "_").replace(" ", "_")
+        try:
+            return getattr(enum_cls, name)
+        except AttributeError:
+            options = ", ".join(n for n in dir(enum_cls) if n.isupper())
+            raise ValueError(f"Unknown {label} {value!r} (use {options})")
+
+    def _cmd_paint_method(self, params):
+        if params.get("method") is None:
+            return {"status": "success", "result": {"method": Gimp.context_get_paint_method()}}
+        listing = Gimp.context_list_paint_methods()
+        available = list(listing[1]) if isinstance(listing, tuple) and len(listing) > 1 else list(listing or [])
+        method = str(params["method"])
+        if method not in available:
+            return {"status": "error",
+                    "message": f"Unknown paint method {method!r} (use {', '.join(available)})"}
+        if not Gimp.context_set_paint_method(method):
+            return {"status": "error", "message": f"Could not set paint method {method}"}
+        return {"status": "success", "result": {"method": Gimp.context_get_paint_method()}}
+
+    def _cmd_line_dash(self, params):
+        changed = {}
+        try:
+            if params.get("pattern") is not None:
+                pattern = [float(value) for value in params["pattern"]]
+                if any(value < 0 for value in pattern):
+                    return {"status": "error", "message": "dash pattern values must not be negative"}
+                if not Gimp.context_set_line_dash_pattern(pattern):
+                    return {"status": "error", "message": "Could not set the dash pattern"}
+                changed["pattern"] = pattern
+            if params.get("offset") is not None:
+                offset = float(params["offset"])
+                if offset < 0:
+                    return {"status": "error", "message": "dash offset must not be negative"}
+                if not Gimp.context_set_line_dash_offset(offset):
+                    return {"status": "error", "message": "Could not set the dash offset"}
+                changed["offset"] = offset
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "pattern must be numbers and offset a number"}
+        dash = Gimp.context_get_line_dash_pattern()
+        dashes = list(dash[1]) if isinstance(dash, tuple) and len(dash) > 1 else list(dash or [])
+        return {
+            "status": "success",
+            "result": {"pattern": dashes, "offset": Gimp.context_get_line_dash_offset(),
+                       "changed": changed},
+        }
+
+    def _cmd_transform_options(self, params):
+        changed = {}
+        try:
+            if params.get("direction") is not None:
+                direction = self._context_enum(params["direction"], Gimp.TransformDirection,
+                                               "transform direction")
+                if not Gimp.context_set_transform_direction(direction):
+                    return {"status": "error", "message": "Could not set the transform direction"}
+                changed["direction"] = direction.name
+            if params.get("resize") is not None:
+                resize = self._context_enum(params["resize"], Gimp.TransformResize,
+                                            "transform resize")
+                if not Gimp.context_set_transform_resize(resize):
+                    return {"status": "error", "message": "Could not set the transform resize mode"}
+                changed["resize"] = resize.name
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        direction = Gimp.context_get_transform_direction()
+        resize = Gimp.context_get_transform_resize()
+        return {
+            "status": "success",
+            "result": {"direction": getattr(direction, "name", str(direction)),
+                       "resize": getattr(resize, "name", str(resize)), "changed": changed},
+        }
+
+    def _cmd_dynamics(self, params):
+        changed = {}
+        try:
+            if params.get("enabled") is not None:
+                Gimp.context_enable_dynamics(bool(params["enabled"]))
+                changed["enabled"] = bool(params["enabled"])
+            if params.get("emulate") is not None:
+                Gimp.context_set_emulate_brush_dynamics(bool(params["emulate"]))
+                changed["emulate"] = bool(params["emulate"])
+            if params.get("name") is not None:
+                names = list(Gimp.dynamics_get_name_list() or [])
+                if str(params["name"]) not in names:
+                    return {"status": "error",
+                            "message": f"Unknown dynamics {params['name']!r}; use gimp_list_resources for names"}
+                Gimp.context_set_dynamics_name(str(params["name"]))
+                changed["name"] = str(params["name"])
+            if params.get("fade_length") is not None:
+                length = float(params["fade_length"])
+                if length < 0:
+                    return {"status": "error", "message": "fade_length must not be negative"}
+                Gimp.context_set_paint_fade_length(length)
+                changed["fade_length"] = length
+            if params.get("fade_repeat") is not None:
+                repeat = self._context_enum(params["fade_repeat"], Gimp.RepeatMode, "repeat mode")
+                Gimp.context_set_paint_fade_repeat(repeat)
+                changed["fade_repeat"] = repeat.name
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": str(e)}
+        repeat = Gimp.context_get_paint_fade_repeat()
+        return {
+            "status": "success",
+            "result": {
+                "enabled": bool(Gimp.context_are_dynamics_enabled()),
+                "emulate": bool(Gimp.context_get_emulate_brush_dynamics()),
+                "name": Gimp.context_get_dynamics_name(),
+                "fade_length": Gimp.context_get_paint_fade_length(),
+                "fade_repeat": getattr(repeat, "name", str(repeat)),
+                "changed": changed,
+            },
         }
 
     def _cmd_select_polygon(self, params):

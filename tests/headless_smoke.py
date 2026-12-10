@@ -1777,6 +1777,48 @@ def test_layer_helpers(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_context_options(bridge):
+    section("paint method, dash, transform, dynamics")
+    try:
+        current = bridge.ok("paint_method")
+        check("paint method reported", current["method"].startswith("gimp-"), str(current))
+        changed = bridge.ok("paint_method", method="gimp-pencil")
+        check("paint method set", changed["method"] == "gimp-pencil", str(changed))
+        bridge.ok("paint_method", method="gimp-paintbrush")
+        check("bad paint method refused", "Unknown paint method" in bridge.err(
+            "paint_method", method="gimp-bogus"))
+
+        dash = bridge.ok("line_dash", pattern=[4.0, 2.0], offset=1.5)
+        check("dash pattern set", dash["pattern"] == [4.0, 2.0] and dash["offset"] == 1.5, str(dash))
+        check("dash pattern read", bridge.ok("line_dash")["pattern"] == [4.0, 2.0])
+        check("negative dash refused", "must not be negative" in bridge.err(
+            "line_dash", pattern=[-1.0]))
+
+        transform = bridge.ok("transform_options", direction="BACKWARD", resize="CLIP")
+        check("transform options set", transform["direction"] == "BACKWARD"
+              and transform["resize"] == "CLIP", str(transform))
+        bridge.ok("transform_options", direction="FORWARD", resize="ADJUST")
+        check("transform direction validated", "Unknown transform direction" in bridge.err(
+            "transform_options", direction="SIDEWAYS"))
+
+        dynamics = bridge.ok("dynamics")
+        check("dynamics reported", dynamics["name"] and isinstance(dynamics["enabled"], bool),
+              str(dynamics))
+        updated = bridge.ok("dynamics", enabled=True, emulate=True, fade_length=25.0,
+                            fade_repeat="SAWTOOTH")
+        check("dynamics set", updated["emulate"] is True and updated["fade_length"] == 25.0
+              and updated["fade_repeat"] == "SAWTOOTH", str(updated))
+        bridge.ok("dynamics", emulate=False, fade_length=100.0, fade_repeat="NONE")
+        check("dynamics name validated", "Unknown dynamics" in bridge.err(
+            "dynamics", name="no-such-dynamics"))
+        check("repeat mode validated", "Unknown repeat mode" in bridge.err(
+            "dynamics", fade_repeat="BOGUS"))
+    finally:
+        bridge.ok("paint_method", method="gimp-paintbrush")
+        bridge.ok("transform_options", direction="FORWARD", resize="ADJUST")
+        bridge.ok("dynamics", emulate=False, fade_length=100.0, fade_repeat="NONE")
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -1847,6 +1889,7 @@ def main():
         test_ui_surface(bridge)
         test_resource_management(bridge)
         test_layer_helpers(bridge)
+        test_context_options(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

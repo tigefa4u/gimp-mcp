@@ -2346,6 +2346,47 @@ def gimp_align_layer(layer_id: int, horizontal: str = "none",
     return execute_cmd("align_layer", {"layer_id": layer_id, "horizontal": horizontal,
                                        "vertical": vertical})
 
+@mcp.tool()
+def gimp_paint_method(method: Optional[str] = None) -> str:
+    """Get or set the context paint method (gimp-paintbrush, gimp-pencil, …)."""
+    return execute_cmd("paint_method", {"method": method})
+
+
+@mcp.tool()
+def gimp_line_dash(pattern: Optional[list] = None, offset: Optional[float] = None) -> str:
+    """Get or set the context line dash pattern and dash offset."""
+    params = {}
+    if pattern is not None:
+        params["pattern"] = pattern
+    if offset is not None:
+        params["offset"] = offset
+    return execute_cmd("line_dash", params)
+
+
+@mcp.tool()
+def gimp_transform_options(direction: Optional[str] = None,
+                           resize: Optional[str] = None) -> str:
+    """Get or set transform direction (FORWARD/BACKWARD) and resize mode."""
+    params = {}
+    if direction is not None:
+        params["direction"] = direction
+    if resize is not None:
+        params["resize"] = resize
+    return execute_cmd("transform_options", params)
+
+
+@mcp.tool()
+def gimp_dynamics(enabled: Optional[bool] = None, emulate: Optional[bool] = None,
+                  name: Optional[str] = None, fade_length: Optional[float] = None,
+                  fade_repeat: Optional[str] = None) -> str:
+    """Get or set brush dynamics enable/emulate/name and paint fade options."""
+    params = {}
+    for key, value in (("enabled", enabled), ("emulate", emulate), ("name", name),
+                       ("fade_length", fade_length), ("fade_repeat", fade_repeat)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("dynamics", params)
+
 
 # Backward compatibility tool
 @mcp.tool()

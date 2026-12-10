@@ -1125,6 +1125,7 @@ def main():
         test_files_metadata(bridge, workdir)
         test_filters(bridge, workdir)
         test_palettes(bridge)
+        test_groups_and_locks(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

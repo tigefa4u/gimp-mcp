@@ -1792,6 +1792,48 @@ def gimp_delete_palette_entry(palette: str, index: int) -> str:
     return execute_cmd("palette_entry_delete", {"palette": palette, "index": index})
 
 
+@mcp.tool()
+def gimp_create_group(image_id: int, name: str = "Group", position: int = 0) -> str:
+    """Create an empty layer group at a stack position."""
+    return execute_cmd("group_create", {"image_id": image_id, "name": name, "position": position})
+
+
+@mcp.tool()
+def gimp_insert_layer_into_group(image_id: int, group_id: int, layer_id: int, position: int = 0) -> str:
+    """Move an existing layer into a group at the given child position."""
+    return execute_cmd("group_insert_layer", {
+        "image_id": image_id,
+        "group_id": group_id,
+        "layer_id": layer_id,
+        "position": position,
+    })
+
+
+@mcp.tool()
+def gimp_set_group_expanded(group_id: int, expanded: bool = True) -> str:
+    """Collapse or expand a layer group in the layer list."""
+    return execute_cmd("group_set_expanded", {"group_id": group_id, "expanded": expanded})
+
+
+@mcp.tool()
+def gimp_merge_group(group_id: int) -> str:
+    """Merge a group's children into a single layer (GIMP's merge group)."""
+    return execute_cmd("group_merge", {"group_id": group_id})
+
+
+@mcp.tool()
+def gimp_set_layer_locks(layer_id: int, lock_alpha: Optional[bool] = None,
+                         lock_content: Optional[bool] = None, lock_position: Optional[bool] = None,
+                         lock_visibility: Optional[bool] = None) -> str:
+    """Set a layer's locks: alpha, content, position, visibility."""
+    params = {"layer_id": layer_id}
+    for key, value in (("lock_alpha", lock_alpha), ("lock_content", lock_content),
+                       ("lock_position", lock_position), ("lock_visibility", lock_visibility)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("layer_set_locks", params)
+
+
 # Backward compatibility tool
 @mcp.tool()
 def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:

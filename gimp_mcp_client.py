@@ -2032,6 +2032,24 @@ def gimp_paste_as_new_image() -> str:
 
 
 @mcp.tool()
+def gimp_copy_visible(image_id: int) -> str:
+    """Copy the merged visible projection of an image to the clipboard."""
+    return execute_cmd("copy_visible", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_copy_visible_to_buffer(image_id: int, name: str) -> str:
+    """Copy the merged visible projection into a named buffer."""
+    return execute_cmd("copy_visible_to_buffer", {"image_id": image_id, "name": name})
+
+
+@mcp.tool()
+def gimp_pick_layer(image_id: int, x: int, y: int) -> str:
+    """Report the topmost layer visible at an image coordinate."""
+    return execute_cmd("pick_layer", {"image_id": image_id, "x": x, "y": y})
+
+
+@mcp.tool()
 def gimp_copy_to_buffer(layer_id: int, buffer_name: str = "buffer") -> str:
     """Copy a layer's selection into a named buffer (GIMP may suffix the name)."""
     return execute_cmd("buffer_copy", {"layer_id": layer_id, "buffer_name": buffer_name})

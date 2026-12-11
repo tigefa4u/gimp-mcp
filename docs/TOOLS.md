@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-282 first-class MCP tools. Every tool returns a JSON object; errors
+285 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -43,6 +43,8 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_copy`](#gimp-copy)
 - [`gimp_copy_path`](#gimp-copy-path)
 - [`gimp_copy_to_buffer`](#gimp-copy-to-buffer)
+- [`gimp_copy_visible`](#gimp-copy-visible)
+- [`gimp_copy_visible_to_buffer`](#gimp-copy-visible-to-buffer)
 - [`gimp_create_brush`](#gimp-create-brush)
 - [`gimp_create_channel`](#gimp-create-channel)
 - [`gimp_create_group`](#gimp-create-group)
@@ -173,6 +175,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_path_stroke_measure`](#gimp-path-stroke-measure)
 - [`gimp_path_to_selection`](#gimp-path-to-selection)
 - [`gimp_pick_color`](#gimp-pick-color)
+- [`gimp_pick_layer`](#gimp-pick-layer)
 - [`gimp_posterize`](#gimp-posterize)
 - [`gimp_present_display`](#gimp-present-display)
 - [`gimp_progress`](#gimp-progress)
@@ -602,6 +605,22 @@ gimp_copy_to_buffer(layer_id: int, buffer_name: str = 'buffer')
 ```
 
 Copy a layer's selection into a named buffer (GIMP may suffix the name).
+
+## gimp_copy_visible
+
+```python
+gimp_copy_visible(image_id: int)
+```
+
+Copy the merged visible projection of an image to the clipboard.
+
+## gimp_copy_visible_to_buffer
+
+```python
+gimp_copy_visible_to_buffer(image_id: int, name: str)
+```
+
+Copy the merged visible projection into a named buffer.
 
 ## gimp_create_brush
 
@@ -1731,6 +1750,14 @@ gimp_pick_color(image_id: int, x: float, y: float, layer_id: Optional[int] = Non
 ```
 
 Sample a colour at a pixel position (optionally averaged or merged).
+
+## gimp_pick_layer
+
+```python
+gimp_pick_layer(image_id: int, x: int, y: int)
+```
+
+Report the topmost layer visible at an image coordinate.
 
 ## gimp_posterize
 

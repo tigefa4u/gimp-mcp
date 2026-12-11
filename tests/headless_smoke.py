@@ -2665,6 +2665,43 @@ def test_image_policies(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_copy_visible_and_pick(bridge):
+    section("copy visible and layer picking")
+    own = bridge.ok("image_new", width=25, height=15, fill_type="WHITE")
+    image_id = own["image_id"]
+    base_id = own["layer_id"]
+    try:
+        top = bridge.ok("layer_new", image_id=image_id, name="top", width=25, height=15)
+        top_id = top["layer_id"]
+        bridge.ok("fill", layer_id=top_id, fill_type="TRANSPARENT")
+
+        picked = bridge.ok("pick_layer", image_id=image_id, x=5, y=5)
+        check("pick layer returns the opaque layer", picked["id"] == base_id, str(picked["id"]))
+        check("item position reported",
+              bridge.ok("item_info", item_id=top_id)["position"] == 0,
+              str(bridge.ok("item_info", item_id=top_id)))
+        check("pick outside refused", "outside the image" in bridge.err(
+            "pick_layer", image_id=image_id, x=99, y=5))
+        check("pick non-integer refused", "must be integers" in bridge.err(
+            "pick_layer", image_id=image_id, x="a", y=5))
+
+        copied = bridge.ok("copy_visible", image_id=image_id)
+        check("visible projection copied", copied["copied"] is True, str(copied))
+        pasted = bridge.ok("paste_as_new_image", image_id=image_id)
+        check("copied projection pastes as image", (pasted["width"], pasted["height"]) == (25, 15),
+              str(pasted))
+        bridge.ok("close_image", image_id=pasted["image_id"])
+
+        buffer = bridge.ok("copy_visible_to_buffer", image_id=image_id, name="mcp-visible")
+        check("visible projection in buffer", buffer["buffer"].startswith("mcp-visible"), str(buffer))
+        size = bridge.ok("buffer_get", name=buffer["buffer"])
+        check("visible buffer size", (size["width"], size["height"]) == (25, 15), str(size))
+        check("copy visible needs a name", "Missing 'name'" in bridge.err(
+            "copy_visible_to_buffer", image_id=image_id))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2762,6 +2799,7 @@ def main():
         test_path_extras(bridge)
         test_buffer_and_image_palette(bridge)
         test_image_policies(bridge)
+        test_copy_visible_and_pick(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

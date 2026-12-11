@@ -281,6 +281,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_cut` | Cut the selection out of a layer into the clipboard |
 | `gimp_paste` | Paste the clipboard as a new layer, anchored by default |
 | `gimp_paste_as_new_image` | Paste the clipboard into a new image |
+| `gimp_copy_visible` / `gimp_copy_visible_to_buffer` / `gimp_pick_layer` | Copy merged projection; find the layer visible at a point |
 | `gimp_copy_to_buffer` | Copy into a named buffer (GIMP suffixes duplicate names) |
 | `gimp_paste_from_buffer` | Paste a named buffer into a layer |
 | `gimp_list_buffers` | List named buffers |

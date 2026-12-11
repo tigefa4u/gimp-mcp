@@ -266,6 +266,9 @@ class MCPServer:
             "resource_delete": self._cmd_resource_delete,
             "resource_refresh": self._cmd_resource_refresh,
             "item_info": self._cmd_item_info,
+            "copy_visible": self._cmd_copy_visible,
+            "copy_visible_to_buffer": self._cmd_copy_visible_to_buffer,
+            "pick_layer": self._cmd_pick_layer,
             "color_out_of_gamut": self._cmd_color_out_of_gamut,
             "rasterize_text_layer": self._cmd_rasterize_text_layer,
             "layer_from_visible": self._cmd_layer_from_visible,
@@ -6387,6 +6390,52 @@ class MCPServer:
             return {"status": "error", "message": f"Could not refresh {key}: {e}"}
         return {"status": "success", "result": {"kind": key, "refreshed": ok}}
 
+    def _cmd_copy_visible(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            non_empty = Gimp.edit_copy_visible(img)
+        except Exception as e:
+            return {"status": "error", "message": f"Copy visible failed: {e}"}
+        if not non_empty:
+            return {"status": "error", "message": "The visible projection is empty"}
+        return {"status": "success", "result": {"image_id": img.get_id(), "copied": True}}
+
+    def _cmd_copy_visible_to_buffer(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        try:
+            actual = Gimp.edit_named_copy_visible(img, name)
+        except Exception as e:
+            return {"status": "error", "message": f"Copy visible to buffer failed: {e}"}
+        if not actual:
+            return {"status": "error", "message": "The visible projection is empty"}
+        return {"status": "success", "result": {"buffer": actual, "image_id": img.get_id()}}
+
+    def _cmd_pick_layer(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            x = int(params.get("x"))
+            y = int(params.get("y"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be integers"}
+        if not 0 <= x < img.get_width() or not 0 <= y < img.get_height():
+            return {"status": "error",
+                    "message": f"({x}, {y}) is outside the image ({img.get_width()}x{img.get_height()})"}
+        layer = img.pick_correlate_layer(x, y)
+        if layer is None:
+            return {"status": "error", "message": f"No layer is visible at ({x}, {y})"}
+        info = self._layer_info(layer)
+        info["picked_at"] = {"x": x, "y": y}
+        return {"status": "success", "result": info}
+
     def _cmd_item_info(self, params):
         item_id = params.get("item_id")
         if item_id is None:
@@ -6409,6 +6458,11 @@ class MCPServer:
         info["image_id"] = image.get_id() if image else None
         parent = item.get_parent()
         info["parent_id"] = parent.get_id() if parent is not None else None
+        if image is not None:
+            try:
+                info["position"] = int(image.get_item_position(item))
+            except Exception:
+                pass
         if hasattr(item, "get_children"):
             try:
                 info["children"] = [child.get_id() for child in item.get_children()]

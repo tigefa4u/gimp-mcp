@@ -357,6 +357,9 @@ class MCPServer:
             "set_gradient_segment": self._cmd_set_gradient_segment,
             "gradient_segment_op": self._cmd_gradient_segment_op,
             "gradient_samples": self._cmd_gradient_samples,
+            "brush_get": self._cmd_get_brush,
+            "brush_set": self._cmd_set_brush,
+            "brush_new": self._cmd_create_brush,
             "list_resources": self._cmd_list_resources,
             "palette_get": self._cmd_get_palette,
             "palette_entry_add": self._cmd_add_palette_entry,
@@ -6589,6 +6592,110 @@ class MCPServer:
         return {"status": "success",
                 "result": {"gradient": grad.get_name(), "mode": mode, "reverse": reverse,
                            "colors": [self._serialize_val(color) for color in colors]}}
+
+    def _brush_from(self, params):
+        name = params.get("brush")
+        if not isinstance(name, str) or not name:
+            return None, {"status": "error", "message": "Missing 'brush' name"}
+        brush = Gimp.Brush.get_by_name(name)
+        if not brush:
+            return None, {"status": "error", "message": f"Brush {name!r} not found"}
+        return brush, None
+
+    def _brush_info(self, brush):
+        info = {"name": brush.get_name(), "generated": bool(brush.is_generated())}
+        for key, getter in (("shape", brush.get_shape), ("radius", brush.get_radius),
+                            ("spikes", brush.get_spikes), ("hardness", brush.get_hardness),
+                            ("aspect_ratio", brush.get_aspect_ratio),
+                            ("angle", brush.get_angle)):
+            result = getter()
+            value = result[1] if isinstance(result, tuple) else result
+            if key == "shape":
+                value = self._enum_name(value)
+            info[key] = value
+        info["spacing"] = int(brush.get_spacing())
+        try:
+            res = self._pdb_run("gimp-brush-get-info", brush=brush)
+            info["width"], info["height"] = int(res.index(1)), int(res.index(2))
+            info["mask_bpp"], info["color_bpp"] = int(res.index(3)), int(res.index(4))
+        except RuntimeError:
+            pass
+        return info
+
+    def _cmd_get_brush(self, params):
+        brush, err = self._brush_from(params)
+        if err:
+            return err
+        return {"status": "success", "result": self._brush_info(brush)}
+
+    def _cmd_set_brush(self, params):
+        brush, err = self._brush_from(params)
+        if err:
+            return err
+        applied, failed = {}, {}
+        try:
+            if params.get("shape") is not None:
+                shape = self._context_enum(params["shape"], Gimp.BrushGeneratedShape, "brush shape")
+                result = brush.set_shape(shape)
+                applied["shape"] = self._enum_name(result[1] if isinstance(result, tuple) else result)
+            if params.get("radius") is not None:
+                result = brush.set_radius(float(params["radius"]))
+                ok = result[0] if isinstance(result, tuple) else result
+                if ok:
+                    applied["radius"] = result[1]
+                else:
+                    failed["radius"] = "the brush refuses edits (built-in)"
+            if params.get("spikes") is not None:
+                result = brush.set_spikes(int(params["spikes"]))
+                ok = result[0] if isinstance(result, tuple) else result
+                if ok:
+                    applied["spikes"] = result[1]
+                else:
+                    failed["spikes"] = "the brush refuses edits (built-in)"
+            if params.get("hardness") is not None:
+                result = brush.set_hardness(float(params["hardness"]))
+                ok = result[0] if isinstance(result, tuple) else result
+                if ok:
+                    applied["hardness"] = result[1]
+                else:
+                    failed["hardness"] = "the brush refuses edits (built-in)"
+            if params.get("aspect_ratio") is not None:
+                result = brush.set_aspect_ratio(float(params["aspect_ratio"]))
+                ok = result[0] if isinstance(result, tuple) else result
+                if ok:
+                    applied["aspect_ratio"] = result[1]
+                else:
+                    failed["aspect_ratio"] = "the brush refuses edits (built-in)"
+            if params.get("angle") is not None:
+                result = brush.set_angle(float(params["angle"]))
+                ok = result[0] if isinstance(result, tuple) else result
+                if ok:
+                    applied["angle"] = result[1]
+                else:
+                    failed["angle"] = "the brush refuses edits (built-in)"
+            if params.get("spacing") is not None:
+                result = brush.set_spacing(int(params["spacing"]))
+                ok = result[0] if isinstance(result, tuple) else result
+                if ok:
+                    applied["spacing"] = int(brush.get_spacing())
+                else:
+                    failed["spacing"] = "the brush refuses edits (built-in)"
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        except TypeError as e:
+            return {"status": "error", "message": f"Invalid brush property: {e}"}
+        return {"status": "success",
+                "result": {"applied": applied, "failed": failed, "brush": self._brush_info(brush)}}
+
+    def _cmd_create_brush(self, params):
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            return {"status": "error", "message": "Missing or empty 'name'"}
+        brush = Gimp.Brush.new(name)
+        if not brush:
+            return {"status": "error", "message": f"Could not create brush {name!r}"}
+        Gimp.brushes_refresh()
+        return {"status": "success", "result": self._brush_info(brush)}
 
     def _cmd_select_none(self, params):
         img, err = self._resolve_image(params)

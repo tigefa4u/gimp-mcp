@@ -2386,6 +2386,37 @@ def test_gradient_segments(bridge):
         bridge.ok("run_python", code=f'result = Gimp.Gradient.get_by_name({name!r}).delete()')
 
 
+def test_brush_properties(bridge):
+    section("brush properties")
+    brush = bridge.ok("brush_new", name="mcp-brush-suite")
+    name = brush["name"]
+    try:
+        check("new brush is generated", brush["generated"] is True, str(brush))
+        check("brush defaults", (brush["shape"], brush["radius"], brush["spikes"]) == ("CIRCLE", 5.0, 2)
+              and abs(brush["hardness"] - 0.5) < 1e-6, str(brush))
+        edited = bridge.ok("brush_set", brush=name, shape="DIAMOND", radius=12.5, spikes=4,
+                           hardness=0.8, aspect_ratio=1.5, angle=30.0, spacing=35)
+        check("brush edits applied", not edited["failed"], str(edited["failed"]))
+        got = bridge.ok("brush_get", brush=name)
+        check("brush radius read back", abs(got["radius"] - 12.5) < 1e-6, str(got["radius"]))
+        check("brush shape read back", got["shape"] == "DIAMOND", str(got["shape"]))
+        check("brush spikes read back", got["spikes"] == 4, str(got["spikes"]))
+        check("brush hardness read back", abs(got["hardness"] - 0.8) < 1e-3, str(got["hardness"]))
+        check("brush aspect read back", abs(got["aspect_ratio"] - 1.5) < 1e-6, str(got["aspect_ratio"]))
+        check("brush angle read back", abs(got["angle"] - 30.0) < 1e-6, str(got["angle"]))
+        check("brush spacing read back", got["spacing"] == 35, str(got["spacing"]))
+        check("brush size reported", got["width"] > 0 and got["height"] > 0 and got["mask_bpp"] > 0,
+              str(got))
+        builtin = bridge.ok("brush_set", brush="2. Hardness 050", radius=9.0)
+        check("built-in brush refuses edits", "radius" in builtin["failed"], str(builtin["failed"]))
+        check("built-in radius unchanged", builtin["brush"]["radius"] != 9.0, str(builtin["brush"]["radius"]))
+        check("bad brush shape refused", "Unknown brush shape" in bridge.err(
+            "brush_set", brush=name, shape="TRIANGLE"))
+        check("unknown brush refused", "not found" in bridge.err("brush_get", brush="no such brush"))
+    finally:
+        bridge.ok("resource_delete", kind="brush", name=name)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2477,6 +2508,7 @@ def main():
         test_item_info(bridge)
         test_rasterize_text(bridge)
         test_gradient_segments(bridge)
+        test_brush_properties(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

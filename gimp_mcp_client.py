@@ -2318,6 +2318,37 @@ def gimp_list_help_topics() -> str:
     return execute_cmd("help_topics", {})
 
 @mcp.tool()
+def gimp_get_brush(brush: str) -> str:
+    """Report a brush's generated shape, radius, spikes, hardness, aspect, angle, spacing, size."""
+    return execute_cmd("brush_get", {"brush": brush})
+
+
+@mcp.tool()
+def gimp_set_brush(brush: str,
+                   shape: Optional[str] = None,
+                   radius: Optional[float] = None,
+                   spikes: Optional[int] = None,
+                   hardness: Optional[float] = None,
+                   aspect_ratio: Optional[float] = None,
+                   angle: Optional[float] = None,
+                   spacing: Optional[int] = None) -> str:
+    """Edit a generated brush's parameters (built-in brushes refuse edits)."""
+    params = {"brush": brush}
+    for key, value in (("shape", shape), ("radius", radius), ("spikes", spikes),
+                       ("hardness", hardness), ("aspect_ratio", aspect_ratio),
+                       ("angle", angle), ("spacing", spacing)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("brush_set", params)
+
+
+@mcp.tool()
+def gimp_create_brush(name: str) -> str:
+    """Create a new generated brush resource (edit it with gimp_set_brush)."""
+    return execute_cmd("brush_new", {"name": name})
+
+
+@mcp.tool()
 def gimp_get_gradient_segments(gradient: str, index: Optional[int] = None) -> str:
     """List a gradient's segments (positions, endpoint colours, colour model, blending)."""
     params = {"gradient": gradient}

@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-261 first-class MCP tools. Every tool returns a JSON object; errors
+264 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -39,6 +39,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_convert_image_mode`](#gimp-convert-image-mode)
 - [`gimp_copy`](#gimp-copy)
 - [`gimp_copy_to_buffer`](#gimp-copy-to-buffer)
+- [`gimp_create_brush`](#gimp-create-brush)
 - [`gimp_create_channel`](#gimp-create-channel)
 - [`gimp_create_group`](#gimp-create-group)
 - [`gimp_create_image`](#gimp-create-image)
@@ -76,6 +77,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_flip_layer`](#gimp-flip-layer)
 - [`gimp_flip_path_stroke`](#gimp-flip-path-stroke)
 - [`gimp_format_info`](#gimp-format-info)
+- [`gimp_get_brush`](#gimp-get-brush)
 - [`gimp_get_channel_info`](#gimp-get-channel-info)
 - [`gimp_get_color_profile`](#gimp-get-color-profile)
 - [`gimp_get_colors`](#gimp-get-colors)
@@ -208,6 +210,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_select_round_rectangle`](#gimp-select-round-rectangle)
 - [`gimp_selection_flood`](#gimp-selection-flood)
 - [`gimp_selection_sharpen`](#gimp-selection-sharpen)
+- [`gimp_set_brush`](#gimp-set-brush)
 - [`gimp_set_brush_options`](#gimp-set-brush-options)
 - [`gimp_set_channel_color_tag`](#gimp-set-channel-color-tag)
 - [`gimp_set_channel_properties`](#gimp-set-channel-properties)
@@ -550,6 +553,14 @@ gimp_copy_to_buffer(layer_id: int, buffer_name: str = 'buffer')
 
 Copy a layer's selection into a named buffer (GIMP may suffix the name).
 
+## gimp_create_brush
+
+```python
+gimp_create_brush(name: str)
+```
+
+Create a new generated brush resource (edit it with gimp_set_brush).
+
 ## gimp_create_channel
 
 ```python
@@ -888,6 +899,14 @@ gimp_format_info(format: str)
 ```
 
 Report a format's MIME types, extensions, and load/export procedures.
+
+## gimp_get_brush
+
+```python
+gimp_get_brush(brush: str)
+```
+
+Report a brush's generated shape, radius, spikes, hardness, aspect, angle, spacing, size.
 
 ## gimp_get_channel_info
 
@@ -2067,6 +2086,14 @@ gimp_selection_sharpen(image_id: int)
 ```
 
 Sharpen the selection mask, removing its anti-aliasing.
+
+## gimp_set_brush
+
+```python
+gimp_set_brush(brush: str, shape: Optional[str] = None, radius: Optional[float] = None, spikes: Optional[int] = None, hardness: Optional[float] = None, aspect_ratio: Optional[float] = None, angle: Optional[float] = None, spacing: Optional[int] = None)
+```
+
+Edit a generated brush's parameters (built-in brushes refuse edits).
 
 ## gimp_set_brush_options
 

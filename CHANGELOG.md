@@ -10,7 +10,7 @@ in `gimp_mcp_server.py` (`PLUGIN_VERSION`) and `gimp_mcp_client.py`
 
 ## [0.6.0] - 2026-12-11
 
-Expands the typed surface from 252 to **288 MCP tools** (762 headless checks),
+Expands the typed surface from 252 to **288 MCP tools** (764 headless checks),
 closing gaps found by auditing the 1,031 PDB procedures.
 
 ### Added
@@ -31,6 +31,8 @@ closing gaps found by auditing the 1,031 PDB procedures.
   `gimp_copy_visible_to_buffer`.
 - Text: `gimp_set_text_markup`; kerning, base direction, and box sizing via
   `gimp_set_text_layout`; `gimp_rasterize_text_layer`.
+- Layer ordering: `gimp_raise_layer`/`gimp_lower_layer` accept `to_end=True`
+  (`raise_item_to_top`/`lower_item_to_bottom`) instead of moving one step.
 - Vector layers: `gimp_set_vector_stroke` gains dash offset and width unit;
   vector info reports the source `path_id` and stroke pattern.
 - Paths: `gimp_copy_path`, `gimp_remove_path_stroke`,

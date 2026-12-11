@@ -159,8 +159,8 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_remove_layer_mask` | Remove a layer mask, applying or discarding it |
 | `gimp_set_mask_visibility` | Show or hide a layer's mask on the canvas |
 | `gimp_set_mask_editing` | Switch the paint target between layer and mask |
-| `gimp_raise_layer` | Move a layer one step up |
-| `gimp_lower_layer` | Move a layer one step down |
+| `gimp_raise_layer` | Move a layer up one step, or to the top with `to_end` |
+| `gimp_lower_layer` | Move a layer down one step, or to the bottom with `to_end` |
 | `gimp_reorder_layer` | Move a layer to an absolute stack position |
 | `gimp_add_alpha` | Add an alpha channel to a layer |
 | `gimp_remove_alpha` | Flatten a layer to drop its alpha channel |

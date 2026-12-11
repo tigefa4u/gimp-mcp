@@ -1586,10 +1586,10 @@ Read metadata XML from a file and apply it to the image.
 ## gimp_lower_layer
 
 ```python
-gimp_lower_layer(layer_id: int)
+gimp_lower_layer(layer_id: int, to_end: bool = False)
 ```
 
-Move a layer one step down in the stack (towards the bottom).
+Move a layer one step down, or to the bottom of its level with to_end=True.
 
 ## gimp_merge_down
 
@@ -1808,10 +1808,10 @@ Drive GIMP's progress indicator: init, update, pulse, text, or end.
 ## gimp_raise_layer
 
 ```python
-gimp_raise_layer(layer_id: int)
+gimp_raise_layer(layer_id: int, to_end: bool = False)
 ```
 
-Move a layer one step up in the stack (towards the top).
+Move a layer one step up, or to the top of its level with to_end=True.
 
 ## gimp_rasterize_text_layer
 

@@ -278,6 +278,14 @@ def test_layers(bridge, image_id):
     check("lower moves one step", lowered["position"] == original_position + 1, str(lowered["position"]))
     raised = bridge.ok("layer_raise", layer_id=copy_id)
     check("raise restores the position", raised["position"] == original_position, str(raised["position"]))
+    bottom = bridge.ok("layer_lower", layer_id=copy_id, to_end=True)
+    count = len(bridge.ok("layer_list", image_id=image_id))
+    check("lower to bottom", bottom["position"] == count - 1 and bottom["to_end"] is True,
+          str(bottom["position"]))
+    topmost = bridge.ok("layer_raise", layer_id=copy_id, to_end=True)
+    check("raise to top", topmost["position"] == 0 and topmost["to_end"] is True,
+          str(topmost["position"]))
+    bridge.ok("layer_reorder", layer_id=copy_id, position=original_position)
     check("reorder bounds checked", "between 0 and" in bridge.err("layer_reorder", layer_id=copy_id, position=99))
 
     check("remove alpha", bridge.ok("layer_remove_alpha", layer_id=top)["has_alpha"] is False)

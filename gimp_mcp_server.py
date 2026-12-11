@@ -1129,12 +1129,13 @@ class MCPServer:
         if err:
             return err
         img = layer.get_image()
-        ok = img.raise_item(layer)
+        ok = img.raise_item_to_top(layer) if bool(params.get("to_end", False)) else img.raise_item(layer)
         Gimp.displays_flush()
         return {
             "status": "success",
             "result": {
                 "raised": bool(ok),
+                "to_end": bool(params.get("to_end", False)),
                 "layer_id": layer.get_id(),
                 "position": self._layer_position(img, layer),
                 "order": self._layer_order(img),
@@ -1146,12 +1147,13 @@ class MCPServer:
         if err:
             return err
         img = layer.get_image()
-        ok = img.lower_item(layer)
+        ok = img.lower_item_to_bottom(layer) if bool(params.get("to_end", False)) else img.lower_item(layer)
         Gimp.displays_flush()
         return {
             "status": "success",
             "result": {
                 "lowered": bool(ok),
+                "to_end": bool(params.get("to_end", False)),
                 "layer_id": layer.get_id(),
                 "position": self._layer_position(img, layer),
                 "order": self._layer_order(img),

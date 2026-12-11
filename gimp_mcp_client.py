@@ -908,15 +908,15 @@ def gimp_set_mask_editing(layer_id: int, editing: bool = True) -> str:
 
 
 @mcp.tool()
-def gimp_raise_layer(layer_id: int) -> str:
-    """Move a layer one step up in the stack (towards the top)."""
-    return execute_cmd("layer_raise", {"layer_id": layer_id})
+def gimp_raise_layer(layer_id: int, to_end: bool = False) -> str:
+    """Move a layer one step up, or to the top of its level with to_end=True."""
+    return execute_cmd("layer_raise", {"layer_id": layer_id, "to_end": to_end})
 
 
 @mcp.tool()
-def gimp_lower_layer(layer_id: int) -> str:
-    """Move a layer one step down in the stack (towards the bottom)."""
-    return execute_cmd("layer_lower", {"layer_id": layer_id})
+def gimp_lower_layer(layer_id: int, to_end: bool = False) -> str:
+    """Move a layer one step down, or to the bottom of its level with to_end=True."""
+    return execute_cmd("layer_lower", {"layer_id": layer_id, "to_end": to_end})
 
 
 @mcp.tool()

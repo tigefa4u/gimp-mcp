@@ -1,6 +1,7 @@
 # GIMP-MCP: Integrating GIMP with AI through Model Context Protocol
 
 [![Tests](https://github.com/tigefa4u/gimp-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/tigefa4u/gimp-mcp/actions/workflows/tests.yml)
+[![pre-commit.ci status](https://results.pre-commit.ci/badge/github/tigefa4u/gimp-mcp/feature/gimp-3-compatibility.svg)](https://results.pre-commit.ci/latest/github/tigefa4u/gimp-mcp/feature/gimp-3-compatibility)
 
 **GIMP-MCP** connects the **GNU Image Manipulation Program (GIMP 3.x)** with AI models using the **Model Context Protocol (MCP)**. This integration enables AI assistants (such as Claude, Antigravity, Cursor, and custom MCP clients) to interact directly with GIMP: inspecting open canvases, creating layers, scaling images, applying GEGL filters, executing PDB procedures, and running custom Python scripts in real time.
 

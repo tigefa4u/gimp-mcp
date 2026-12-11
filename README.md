@@ -324,6 +324,9 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_delete_palette` | Delete a palette resource |
 | `gimp_rename_resource` | Rename a palette/brush/gradient/pattern/font |
 | `gimp_delete_resource` | Delete a palette/brush/gradient/pattern/font |
+| `gimp_get_gradient_segments` / `gimp_set_gradient_segment` | Read and edit gradient segment positions, endpoint colours, colour model, blending |
+| `gimp_gradient_segment_op` | Segment-range ops: delete, flip, move, replicate, split, blend, redistribute, set enums |
+| `gimp_get_gradient_samples` | Uniform or per-position gradient colour samples |
 | `gimp_refresh_resources` | Rescan brush/pattern/gradient/palette/font/dynamics resources |
 | `gimp_get_item_info` | Type, parent, children, locks, colour tag, tattoo, parasites of any item |
 | `gimp_color_out_of_gamut` | Check a colour or pixel against a profile's gamut |

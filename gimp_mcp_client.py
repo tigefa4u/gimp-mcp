@@ -11,7 +11,7 @@ import select
 import socket
 import threading
 import logging
-from typing import Any, Optional
+from typing import Any, List, Optional
 from mcp.server.fastmcp import FastMCP, Context
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -2316,6 +2316,67 @@ def gimp_present_display(image_id: int) -> str:
 def gimp_list_help_topics() -> str:
     """List GIMP's help topics (the gimp-help-* procedures)."""
     return execute_cmd("help_topics", {})
+
+@mcp.tool()
+def gimp_get_gradient_segments(gradient: str, index: Optional[int] = None) -> str:
+    """List a gradient's segments (positions, endpoint colours, colour model, blending)."""
+    params = {"gradient": gradient}
+    if index is not None:
+        params["index"] = index
+    return execute_cmd("gradient_segments", params)
+
+
+@mcp.tool()
+def gimp_set_gradient_segment(gradient: str, index: int,
+                              left_pos: Optional[float] = None,
+                              middle_pos: Optional[float] = None,
+                              right_pos: Optional[float] = None,
+                              left_color: Optional[str] = None,
+                              right_color: Optional[str] = None,
+                              coloring_type: Optional[str] = None,
+                              blending_function: Optional[str] = None) -> str:
+    """Edit one gradient segment (custom gradients only; built-ins are read-only)."""
+    params = {"gradient": gradient, "index": index}
+    for key, value in (("left_pos", left_pos), ("middle_pos", middle_pos),
+                       ("right_pos", right_pos), ("left_color", left_color),
+                       ("right_color", right_color), ("coloring_type", coloring_type),
+                       ("blending_function", blending_function)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("set_gradient_segment", params)
+
+
+@mcp.tool()
+def gimp_gradient_segment_op(gradient: str, op: str,
+                             start_segment: int = 0,
+                             end_segment: Optional[int] = None,
+                             delta: float = 0.1,
+                             control_compress: bool = True,
+                             replicate_times: int = 1,
+                             split_parts: int = 2,
+                             coloring_type: str = "RGB",
+                             blending_function: str = "LINEAR") -> str:
+    """Run a segment-range operation: delete, flip, move, replicate, split-midpoint,
+    split-uniform, blend-colors, blend-opacity, redistribute-handles,
+    set-coloring-type, or set-blending-function."""
+    params = {"gradient": gradient, "op": op, "start_segment": start_segment,
+              "end_segment": start_segment if end_segment is None else end_segment,
+              "delta": delta, "control_compress": control_compress,
+              "replicate_times": replicate_times, "split_parts": split_parts,
+              "coloring_type": coloring_type, "blending_function": blending_function}
+    return execute_cmd("gradient_segment_op", params)
+
+
+@mcp.tool()
+def gimp_get_gradient_samples(gradient: str, num_samples: int = 16,
+                              positions: Optional[List[float]] = None,
+                              reverse: bool = False) -> str:
+    """Sample gradient colours uniformly (num_samples) or at explicit positions."""
+    params = {"gradient": gradient, "num_samples": num_samples, "reverse": reverse}
+    if positions is not None:
+        params["positions"] = positions
+    return execute_cmd("gradient_samples", params)
+
 
 @mcp.tool()
 def gimp_create_palette(name: str) -> str:

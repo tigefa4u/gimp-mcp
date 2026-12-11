@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-257 first-class MCP tools. Every tool returns a JSON object; errors
+261 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -83,6 +83,8 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_export_options`](#gimp-get-export-options)
 - [`gimp_get_filter_options`](#gimp-get-filter-options)
 - [`gimp_get_floating_selection`](#gimp-get-floating-selection)
+- [`gimp_get_gradient_samples`](#gimp-get-gradient-samples)
+- [`gimp_get_gradient_segments`](#gimp-get-gradient-segments)
 - [`gimp_get_grid`](#gimp-get-grid)
 - [`gimp_get_image`](#gimp-get-image)
 - [`gimp_get_image_file`](#gimp-get-image-file)
@@ -106,6 +108,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_text_info`](#gimp-get-text-info)
 - [`gimp_get_vector_layer`](#gimp-get-vector-layer)
 - [`gimp_gradient_fill`](#gimp-gradient-fill)
+- [`gimp_gradient_segment_op`](#gimp-gradient-segment-op)
 - [`gimp_histogram`](#gimp-histogram)
 - [`gimp_hue_saturation`](#gimp-hue-saturation)
 - [`gimp_import_paths`](#gimp-import-paths)
@@ -213,6 +216,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_dither_matrix`](#gimp-set-dither-matrix)
 - [`gimp_set_filter_properties`](#gimp-set-filter-properties)
 - [`gimp_set_filter_visibility`](#gimp-set-filter-visibility)
+- [`gimp_set_gradient_segment`](#gimp-set-gradient-segment)
 - [`gimp_set_grid`](#gimp-set-grid)
 - [`gimp_set_group_expanded`](#gimp-set-group-expanded)
 - [`gimp_set_image_comment`](#gimp-set-image-comment)
@@ -942,6 +946,22 @@ gimp_get_floating_selection(image_id: int)
 
 Report the image's floating selection and the drawable it is attached to.
 
+## gimp_get_gradient_samples
+
+```python
+gimp_get_gradient_samples(gradient: str, num_samples: int = 16, positions: Optional[List[float]] = None, reverse: bool = False)
+```
+
+Sample gradient colours uniformly (num_samples) or at explicit positions.
+
+## gimp_get_gradient_segments
+
+```python
+gimp_get_gradient_segments(gradient: str, index: Optional[int] = None)
+```
+
+List a gradient's segments (positions, endpoint colours, colour model, blending).
+
 ## gimp_get_grid
 
 ```python
@@ -1139,6 +1159,16 @@ gimp_gradient_fill(layer_id: int, gradient_type: str = 'LINEAR', offset: float =
 ```
 
 Fill a layer with a gradient (defaults to the full diagonal).
+
+## gimp_gradient_segment_op
+
+```python
+gimp_gradient_segment_op(gradient: str, op: str, start_segment: int = 0, end_segment: Optional[int] = None, delta: float = 0.1, control_compress: bool = True, replicate_times: int = 1, split_parts: int = 2, coloring_type: str = 'RGB', blending_function: str = 'LINEAR')
+```
+
+Run a segment-range operation: delete, flip, move, replicate, split-midpoint,
+split-uniform, blend-colors, blend-opacity, redistribute-handles,
+set-coloring-type, or set-blending-function.
 
 ## gimp_histogram
 
@@ -2103,6 +2133,14 @@ gimp_set_filter_visibility(layer_id: int, filter_id: int, visible: bool = True)
 ```
 
 Enable or bypass a single filter.
+
+## gimp_set_gradient_segment
+
+```python
+gimp_set_gradient_segment(gradient: str, index: int, left_pos: Optional[float] = None, middle_pos: Optional[float] = None, right_pos: Optional[float] = None, left_color: Optional[str] = None, right_color: Optional[str] = None, coloring_type: Optional[str] = None, blending_function: Optional[str] = None)
+```
+
+Edit one gradient segment (custom gradients only; built-ins are read-only).
 
 ## gimp_set_grid
 

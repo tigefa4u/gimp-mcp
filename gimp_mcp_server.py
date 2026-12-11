@@ -353,6 +353,10 @@ class MCPServer:
             "context_get": self._cmd_context_get,
             "context_reset": self._cmd_context_reset,
             "set_resource": self._cmd_set_resource,
+            "gradient_segments": self._cmd_gradient_segments,
+            "set_gradient_segment": self._cmd_set_gradient_segment,
+            "gradient_segment_op": self._cmd_gradient_segment_op,
+            "gradient_samples": self._cmd_gradient_samples,
             "list_resources": self._cmd_list_resources,
             "palette_get": self._cmd_get_palette,
             "palette_entry_add": self._cmd_add_palette_entry,
@@ -6400,6 +6404,191 @@ class MCPServer:
                 status_name = "unknown"
             raise RuntimeError(f"{proc_name} failed with status {status} ({status_name})")
         return res
+
+    _GRADIENT_SEGMENT_GETS = (
+        ("left_pos", "gimp-gradient-segment-get-left-pos"),
+        ("middle_pos", "gimp-gradient-segment-get-middle-pos"),
+        ("right_pos", "gimp-gradient-segment-get-right-pos"),
+        ("left_color", "gimp-gradient-segment-get-left-color"),
+        ("right_color", "gimp-gradient-segment-get-right-color"),
+        ("coloring_type", "gimp-gradient-segment-get-coloring-type"),
+        ("blending_function", "gimp-gradient-segment-get-blending-function"),
+    )
+
+    _GRADIENT_OPS = {
+        "delete": ("gimp-gradient-segment-range-delete", ()),
+        "flip": ("gimp-gradient-segment-range-flip", ()),
+        "blend-colors": ("gimp-gradient-segment-range-blend-colors", ()),
+        "blend-opacity": ("gimp-gradient-segment-range-blend-opacity", ()),
+        "split-midpoint": ("gimp-gradient-segment-range-split-midpoint", ()),
+        "redistribute-handles": ("gimp-gradient-segment-range-redistribute-handles", ()),
+        "move": ("gimp-gradient-segment-range-move", ("delta", "control_compress")),
+        "replicate": ("gimp-gradient-segment-range-replicate", ("replicate_times",)),
+        "split-uniform": ("gimp-gradient-segment-range-split-uniform", ("split_parts",)),
+        "set-coloring-type": ("gimp-gradient-segment-range-set-coloring-type", ("coloring_type",)),
+        "set-blending-function": ("gimp-gradient-segment-range-set-blending-function", ("blending_function",)),
+    }
+
+    def _gradient_from(self, params):
+        name = params.get("gradient")
+        if not isinstance(name, str) or not name:
+            return None, {"status": "error", "message": "Missing 'gradient' name"}
+        grad = Gimp.Gradient.get_by_name(name)
+        if not grad:
+            return None, {"status": "error", "message": f"Gradient {name!r} not found"}
+        return grad, None
+
+    def _gradient_segment_info(self, grad, index):
+        info = {"index": index}
+        for key, proc in self._GRADIENT_SEGMENT_GETS:
+            value = self._pdb_run(proc, gradient=grad, segment=index).index(1)
+            if key.endswith("_color"):
+                value = self._serialize_val(value)
+            elif key in ("coloring_type", "blending_function"):
+                value = self._enum_name(value)
+            info[key] = value
+        return info
+
+    def _cmd_gradient_segments(self, params):
+        grad, err = self._gradient_from(params)
+        if err:
+            return err
+        count = int(grad.get_number_of_segments())
+        try:
+            if params.get("index") is not None:
+                index = int(params["index"])
+                if not 0 <= index < count:
+                    return {"status": "error",
+                            "message": f"Segment {index} is out of range (0-{count - 1})"}
+                return {"status": "success",
+                        "result": {"gradient": grad.get_name(), "segment": self._gradient_segment_info(grad, index)}}
+            segments = [self._gradient_segment_info(grad, i) for i in range(count)]
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid segment index: {e}"}
+        return {"status": "success",
+                "result": {"gradient": grad.get_name(), "count": count, "segments": segments}}
+
+    def _cmd_set_gradient_segment(self, params):
+        grad, err = self._gradient_from(params)
+        if err:
+            return err
+        if params.get("index") is None:
+            return {"status": "error", "message": "Missing 'index'"}
+        try:
+            index = int(params["index"])
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "index must be an integer"}
+        count = int(grad.get_number_of_segments())
+        if not 0 <= index < count:
+            return {"status": "error", "message": f"Segment {index} is out of range (0-{count - 1})"}
+
+        applied = {}
+        try:
+            for key, proc in (("left_pos", "gimp-gradient-segment-set-left-pos"),
+                              ("middle_pos", "gimp-gradient-segment-set-middle-pos"),
+                              ("right_pos", "gimp-gradient-segment-set-right-pos")):
+                if params.get(key) is not None:
+                    res = self._pdb_run(proc, gradient=grad, segment=index, pos=float(params[key]))
+                    applied[key] = float(res.index(1))
+            for key, proc in (("left_color", "gimp-gradient-segment-set-left-color"),
+                              ("right_color", "gimp-gradient-segment-set-right-color")):
+                if params.get(key) is not None:
+                    self._pdb_run(proc, gradient=grad, segment=index,
+                                  color=self._parse_color(params[key]))
+                    applied[key] = True
+            for key, proc, enum_cls, label in (
+                    ("coloring_type", "gimp-gradient-segment-range-set-coloring-type",
+                     Gimp.GradientSegmentColor, "coloring type"),
+                    ("blending_function", "gimp-gradient-segment-range-set-blending-function",
+                     Gimp.GradientSegmentType, "blending function")):
+                if params.get(key) is not None:
+                    value = self._context_enum(params[key], enum_cls, label)
+                    self._pdb_run(proc, gradient=grad, **{"start-segment": index,
+                                                          "end-segment": index, key: value})
+                    applied[key] = self._enum_name(value)
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        except RuntimeError as e:
+            return {"status": "error",
+                    "message": f"Could not edit gradient {grad.get_name()!r}: {e}"
+                               " (built-in gradients are read-only)"}
+        return {"status": "success",
+                "result": {"applied": applied, "segment": self._gradient_segment_info(grad, index)}}
+
+    def _cmd_gradient_segment_op(self, params):
+        grad, err = self._gradient_from(params)
+        if err:
+            return err
+        op = str(params.get("op", ""))
+        if op not in self._GRADIENT_OPS:
+            return {"status": "error",
+                    "message": f"Unknown op {op!r} (use {', '.join(sorted(self._GRADIENT_OPS))})"}
+        proc, op_args = self._GRADIENT_OPS[op]
+        try:
+            start = int(params.get("start_segment", 0))
+            end = int(params.get("end_segment", start))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "start_segment and end_segment must be integers"}
+        count = int(grad.get_number_of_segments())
+        if not 0 <= start <= end < count:
+            return {"status": "error",
+                    "message": f"Segment range {start}-{end} is out of range (0-{count - 1})"}
+        props = {"gradient": grad, "start-segment": start, "end-segment": end}
+        try:
+            if op == "move":
+                props["delta"] = float(params.get("delta", 0.1))
+                props["control-compress"] = bool(params.get("control_compress", True))
+            elif op == "replicate":
+                props["replicate-times"] = int(params.get("replicate_times", 1))
+            elif op == "split-uniform":
+                props["split-parts"] = int(params.get("split_parts", 2))
+            elif op == "set-coloring-type":
+                props["coloring-type"] = self._context_enum(
+                    params.get("coloring_type", "RGB"), Gimp.GradientSegmentColor, "coloring type")
+            elif op == "set-blending-function":
+                props["blending-function"] = self._context_enum(
+                    params.get("blending_function", "LINEAR"), Gimp.GradientSegmentType,
+                    "blending function")
+            res = self._pdb_run(proc, **props)
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        except TypeError as e:
+            return {"status": "error", "message": f"Invalid op argument: {e}"}
+        except RuntimeError as e:
+            return {"status": "error",
+                    "message": f"Could not edit gradient {grad.get_name()!r}: {e}"
+                               " (built-in gradients are read-only)"}
+        result = {"op": op, "gradient": grad.get_name(),
+                  "count": int(grad.get_number_of_segments())}
+        if op == "move":
+            result["final_delta"] = float(res.index(1))
+        return {"status": "success", "result": result}
+
+    def _cmd_gradient_samples(self, params):
+        grad, err = self._gradient_from(params)
+        if err:
+            return err
+        reverse = bool(params.get("reverse", False))
+        try:
+            if params.get("positions") is not None:
+                positions = [float(p) for p in params["positions"]]
+                if not positions:
+                    return {"status": "error", "message": "'positions' must not be empty"}
+                if any(p < 0.0 or p > 1.0 for p in positions):
+                    return {"status": "error", "message": "positions must be in 0.0-1.0"}
+                colors = grad.get_custom_samples(positions, reverse)
+                mode = {"positions": positions}
+            else:
+                num = int(params.get("num_samples", 16))
+                if num < 1:
+                    return {"status": "error", "message": "num_samples must be positive"}
+                colors = grad.get_uniform_samples(num, reverse)
+                mode = {"num_samples": num}
+        except (TypeError, ValueError) as e:
+            return {"status": "error", "message": f"Invalid sample request: {e}"}
+        return {"status": "success",
+                "result": {"gradient": grad.get_name(), "mode": mode, "reverse": reverse,
+                           "colors": [self._serialize_val(color) for color in colors]}}
 
     def _cmd_select_none(self, params):
         img, err = self._resolve_image(params)

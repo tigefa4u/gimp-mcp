@@ -2331,6 +2331,61 @@ def test_rasterize_text(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_gradient_segments(bridge):
+    section("gradient segments")
+    name = bridge.ok("run_python",
+                     code='result = Gimp.Gradient.new("mcp-seg-test").get_name()')
+    try:
+        one = bridge.ok("gradient_segments", gradient=name)
+        check("new gradient has one segment", one["count"] == 1, str(one["count"]))
+        seg = bridge.ok("gradient_segments", gradient=name, index=0)["segment"]
+        check("segment fields", all(key in seg for key in (
+            "left_pos", "middle_pos", "right_pos", "left_color", "right_color",
+            "coloring_type", "blending_function")), str(sorted(seg)))
+        moved = bridge.ok("set_gradient_segment", gradient=name, index=0,
+                          middle_pos=0.3)["segment"]
+        check("segment midpoint set", abs(moved["middle_pos"] - 0.3) < 1e-6, str(moved))
+        pinned = bridge.ok("set_gradient_segment", gradient=name, index=0,
+                           left_pos=0.4, right_pos=0.6)["segment"]
+        check("outer endpoints stay pinned", pinned["left_pos"] == 0.0
+              and pinned["right_pos"] == 1.0, str(pinned))
+        colored = bridge.ok("set_gradient_segment", gradient=name, index=0,
+                            left_color="#ff0000", coloring_type="HSV_CCW")["segment"]
+        check("endpoint colour set", colored["left_color"][0] > 0.9
+              and colored["left_color"][1] < 0.01, str(colored["left_color"]))
+        check("coloring type set", colored["coloring_type"] == "HSV_CCW", str(colored["coloring_type"]))
+        check("blending function set", bridge.ok(
+            "set_gradient_segment", gradient=name, index=0,
+            blending_function="SINE")["segment"]["blending_function"] == "SINE")
+        split = bridge.ok("gradient_segment_op", gradient=name, op="split-uniform",
+                          start_segment=0, end_segment=0, split_parts=2)
+        check("split-uniform doubles segments", split["count"] == 2, str(split["count"]))
+        rep = bridge.ok("gradient_segment_op", gradient=name, op="replicate",
+                        start_segment=0, end_segment=0, replicate_times=2)
+        check("replicate adds copies", rep["count"] == 3, str(rep["count"]))
+        check("delete shrinks segments", bridge.ok(
+            "gradient_segment_op", gradient=name, op="delete",
+            start_segment=2, end_segment=2)["count"] == 2)
+        moved_range = bridge.ok("gradient_segment_op", gradient=name, op="move",
+                                start_segment=0, end_segment=1, delta=0.05)
+        check("move reports final delta", isinstance(moved_range["final_delta"], float),
+              str(moved_range))
+        check("unknown op refused", "Unknown op" in bridge.err(
+            "gradient_segment_op", gradient=name, op="bogus"))
+        check("segment index validated", "out of range" in bridge.err(
+            "gradient_segments", gradient=name, index=9))
+        custom = bridge.ok("gradient_samples", gradient=name, positions=[0.0, 0.5, 1.0])
+        check("custom samples", len(custom["colors"]) == 3 and custom["mode"]["positions"] == [0.0, 0.5, 1.0])
+        uniform = bridge.ok("gradient_samples", gradient=name, num_samples=5)
+        check("uniform samples", len(uniform["colors"]) == 5, str(len(uniform["colors"])))
+        check("built-in gradient read-only", "read-only" in bridge.err(
+            "set_gradient_segment", gradient="FG to BG (RGB)", index=0, left_pos=0.3))
+        check("unknown gradient refused", "not found" in bridge.err(
+            "gradient_segments", gradient="no such gradient"))
+    finally:
+        bridge.ok("run_python", code=f'result = Gimp.Gradient.get_by_name({name!r}).delete()')
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2421,6 +2476,7 @@ def main():
         test_masks_and_channels_as_drawables(bridge)
         test_item_info(bridge)
         test_rasterize_text(bridge)
+        test_gradient_segments(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

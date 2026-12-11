@@ -1697,6 +1697,17 @@ def test_vector_layers(bridge):
               str((stroked["stroke_cap_style"], stroked["stroke_join_style"])))
         check("vector stroke miter/dash", stroked["stroke_miter_limit"] == 2.0
               and stroked["stroke_dash_pattern"] == [2.0, 1.0], str(stroked["stroke_dash_pattern"]))
+        check("vector source path reported", stroked["path_id"] == path["id"], str(stroked["path_id"]))
+        moved = bridge.ok("vector_layer_set_stroke", layer_id=created["id"],
+                          dash_offset=2.5, width_unit="MM")
+        check("vector dash offset set", abs(moved["stroke_dash_offset"] - 2.5) < 1e-6,
+              str(moved["stroke_dash_offset"]))
+        check("vector width unit set", moved["stroke_width_unit"] == "millimeters",
+              str(moved["stroke_width_unit"]))
+        check("vector fill pattern readable", "fill_pattern" in moved and "stroke_pattern" in moved,
+              str({k: moved[k] for k in ("fill_pattern", "stroke_pattern")}))
+        check("vector dash offset validated", "Invalid stroke setting" in bridge.err(
+            "vector_layer_set_stroke", layer_id=created["id"], dash_offset="abc"))
 
         refreshed = bridge.ok("vector_layer_refresh", layer_id=created["id"])
         check("vector refreshed", refreshed["refreshed"] is True, str(refreshed))

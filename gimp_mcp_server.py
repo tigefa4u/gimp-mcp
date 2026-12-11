@@ -4964,8 +4964,13 @@ class MCPServer:
         fill = layer.get_fill_color()
         stroke = layer.get_stroke_color()
         dash_ok, dashes = layer.get_stroke_dash_pattern()
+        source_path = layer.get_path()
+        stroke_unit = layer.get_stroke_width_unit()
         info.update({
             "is_vector_layer": True,
+            "path_id": source_path.get_id() if source_path else None,
+            "stroke_dash_offset": layer.get_stroke_dash_offset(),
+            "stroke_width_unit": stroke_unit.get_name() if stroke_unit else None,
             "fill_enabled": bool(layer.get_enable_fill()),
             "fill_color": self._serialize_val(fill) if fill else None,
             "stroke_enabled": bool(layer.get_enable_stroke()),
@@ -4978,6 +4983,8 @@ class MCPServer:
         })
         pattern = layer.get_fill_pattern()
         info["fill_pattern"] = pattern.get_name() if pattern else None
+        stroke_pattern = layer.get_stroke_pattern()
+        info["stroke_pattern"] = stroke_pattern.get_name() if stroke_pattern else None
         return info
 
     def _vector_layer(self, layer_id):
@@ -5087,6 +5094,16 @@ class MCPServer:
                     return {"status": "error", "message": "dash_pattern values must not be negative"}
                 layer.set_stroke_dash_pattern(dashes)
                 changed["dash_pattern"] = dashes
+            if params.get("dash_offset") is not None:
+                offset = float(params["dash_offset"])
+                if not layer.set_stroke_dash_offset(offset):
+                    return {"status": "error", "message": "Setting the dash offset failed"}
+                changed["dash_offset"] = layer.get_stroke_dash_offset()
+            if params.get("width_unit") is not None:
+                unit = self._unit(params["width_unit"])
+                if not layer.set_stroke_width_unit(unit):
+                    return {"status": "error", "message": "Setting the stroke width unit failed"}
+                changed["width_unit"] = layer.get_stroke_width_unit().get_name()
             if params.get("enabled") is not None:
                 layer.set_enable_stroke(bool(params["enabled"]))
                 changed["enabled"] = bool(params["enabled"])
@@ -5095,7 +5112,7 @@ class MCPServer:
         if not changed:
             return {"status": "error",
                     "message": "Provide color, width, enabled, cap_style, join_style, "
-                               "miter_limit, or dash_pattern"}
+                               "miter_limit, dash_pattern, dash_offset, or width_unit"}
         layer.refresh()
         Gimp.displays_flush()
         return {"status": "success", "result": self._vector_info(layer)}

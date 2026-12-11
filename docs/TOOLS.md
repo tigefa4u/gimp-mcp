@@ -2682,10 +2682,10 @@ Set a vector layer's fill colour and/or fill enablement.
 ## gimp_set_vector_stroke
 
 ```python
-gimp_set_vector_stroke(layer_id: int, color: Optional[str] = None, width: Optional[float] = None, enabled: Optional[bool] = None, cap_style: Optional[str] = None, join_style: Optional[str] = None, miter_limit: Optional[float] = None, dash_pattern: Optional[list] = None)
+gimp_set_vector_stroke(layer_id: int, color: Optional[str] = None, width: Optional[float] = None, enabled: Optional[bool] = None, cap_style: Optional[str] = None, join_style: Optional[str] = None, miter_limit: Optional[float] = None, dash_pattern: Optional[list] = None, dash_offset: Optional[float] = None, width_unit: Optional[str] = None)
 ```
 
-Set a vector layer's stroke colour, width, caps/joins, or dash pattern.
+Set a vector layer's stroke colour, width, width unit, caps/joins, miter, dash.
 
 ## gimp_shadow_buffer
 

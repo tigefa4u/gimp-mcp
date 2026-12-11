@@ -2445,12 +2445,15 @@ def gimp_set_vector_stroke(layer_id: int, color: Optional[str] = None,
                            width: Optional[float] = None, enabled: Optional[bool] = None,
                            cap_style: Optional[str] = None, join_style: Optional[str] = None,
                            miter_limit: Optional[float] = None,
-                           dash_pattern: Optional[list] = None) -> str:
-    """Set a vector layer's stroke colour, width, caps/joins, or dash pattern."""
+                           dash_pattern: Optional[list] = None,
+                           dash_offset: Optional[float] = None,
+                           width_unit: Optional[str] = None) -> str:
+    """Set a vector layer's stroke colour, width, width unit, caps/joins, miter, dash."""
     params = {"layer_id": layer_id}
     for key, value in (("color", color), ("width", width), ("enabled", enabled),
                        ("cap_style", cap_style), ("join_style", join_style),
-                       ("miter_limit", miter_limit), ("dash_pattern", dash_pattern)):
+                       ("miter_limit", miter_limit), ("dash_pattern", dash_pattern),
+                       ("dash_offset", dash_offset), ("width_unit", width_unit)):
         if value is not None:
             params[key] = value
     return execute_cmd("vector_layer_set_stroke", params)

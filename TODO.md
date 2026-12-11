@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **288 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **290 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -18,7 +18,7 @@ layer_duplicate, layer_set_name, layer_add_mask, layer_remove_mask,
 layer_mask_show, layer_mask_edit, layer_raise, layer_lower, layer_reorder,
 layer_add_alpha, layer_remove_alpha, layer_set_locks,
 group_create, group_insert_layer, group_set_expanded, group_merge,
-copy, cut, paste, paste_as_new_image, copy_visible, copy_visible_to_buffer,
+copy, cut, cut_to_buffer, paste, paste_as_new_image, copy_visible, copy_visible_to_buffer,
 buffer_copy, buffer_paste, buffer_list, buffer_get, buffer_rename, buffer_delete,
 text_layer_new, text_set, text_set_font, text_set_color,
 text_set_justification, text_set_layout, text_set_markup, text_set_outline, text_info, list_fonts,
@@ -55,7 +55,7 @@ list_filters, list_filter_operations, filter_options, filter_add,
 filter_remove, filter_set_visible, filter_set_properties, filter_merge,
 select_polygon, select_freehand, select_foreground, select_rectangle,
 select_ellipse, select_round_rectangle, select_all, select_by_color,
-select_contiguous, selection_modify, select_none,
+select_contiguous, selection_modify, selection_value, select_none,
 invert_selection, clear_selection, fill, fill_polygon, stroke_selection,
 crop_to_selection, autocrop, resize_canvas, scale_image, flatten_image,
 merge_visible_layers, merge_down, duplicate_image, close_image,
@@ -180,6 +180,7 @@ first-class tools.
 - [x] Path to selection (`gimp_path_to_selection`); selection→path is not exposed by GIMP 3.2 (see the Paths section)
 - [x] Translate the selection (`gimp_translate_selection`); its bounds are reported by the selection tools and by the translate result
 - [x] Select item alpha / channel content (`gimp-image-select-item` via `gimp_channel_to_selection`)
+- [x] Query selection coverage per pixel (`gimp_get_selection_value`, `gimp-selection-value`: 0-255, antialiased edges are partial) and cut into a named buffer (`gimp_cut_to_buffer`; the named sibling of copy-to-buffer)
 - [ ] Selection editor / interactive selection control (interactive UI only; no scriptable editor)
 - [x] Save/restore the context state used by selection (`gimp_context_save`/`gimp_context_restore` cover feather, feather radius, threshold, antialias, and sample merged)
 
@@ -311,7 +312,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, component extraction and shadow buffers, text markup/kerning/box, path copy/stroke edits, buffer inspection and image colormaps, image policies and tattoo state, copy-visible and layer picking, context options and stack, raw decoding, vector layer details, to-top/to-bottom ordering, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 764 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, component extraction and shadow buffers, text markup/kerning/box, path copy/stroke edits, buffer inspection and image colormaps, image policies and tattoo state, copy-visible and layer picking, context options and stack, raw decoding, vector layer details, to-top/to-bottom ordering, selection value and named cut, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 769 checks)
 - [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -400,6 +401,7 @@ These are not GIMP features, but they block reliable coverage.
 - Rasterizing a text layer has no direct API: `Layer.new_from_drawable` and clipboard copy/paste both return another `TextLayer`. The tool inserts a transparent canvas-sized layer directly below the text and merges down, so the result is a plain layer at the text's stack position; a mask or link on the text layer is not carried over.
 - Text markup and plain text are mutually exclusive: `set_markup()` makes `get_text()` return `None`, while `set_text()` clears the markup. `get_markup()` wraps the string in `<markup>…</markup>`. Base direction uses `Gimp.TextDirection` (LTR/RTL/TTB_*), not a TextBaseDirection type. `TextLayer.resize(w, h)` sets the box but a zero dimension keeps the current box, so both dimensions are required.
 - Vector layers: `VectorLayer.get_path()` returns the source path (report it as `path_id`); `set_stroke_dash_offset` and `set_stroke_width_unit` work, while fill/stroke **patterns** have getters only (no `set_fill_pattern`/`set_stroke_pattern` in 3.2).
+- Selection values: `gimp-selection-value` returns 0-255 (antialiased edges are partial), and requires coordinates inside the canvas. `Gimp.edit_named_cut([drawable], name)` cuts into a named buffer and returns the actual (auto-suffixed) buffer name; it needs no selection and then clears the whole drawable.
 - Raw files: GIMP's `file-darktable-*`/`file-rawtherapee-*` load procedures hang in headless sessions (60s timeout; darktable spawns `darktable --gimp file …` and waits for the GUI). `gimp_open_raw` shells out to `rawtherapee-cli -t -o out.tif -c src` (default) or `darktable-cli src out.tif`, then loads the TIFF; the decode runs in a temp dir that is removed afterwards. `rawtherapee-cli` requires `-c` for the input and writes a 16-bit TIFF (47 MB for the 8 MP test sample). The `tests/fixtures/sample.dng` fixture is a 13 KB DNG from exiftool's test-image set.
 - Context options: opacity is 0-100; the distance metric is `Gegl.DistanceMetric` (EUCLIDEAN/MANHATTAN/CHEBYSHEV), not a Gimp enum; gradient blend space is `Gimp.GradientBlendColorSpace` (RGB_PERCEPTUAL/RGB_LINEAR/CIE_LAB); `context_push`/`context_pop` nest and restore the whole context (suite: opacity 80 → 40 → pop → 80).
 - Visible-projection copy: `Gimp.edit_copy_visible(image)` and `Gimp.edit_named_copy_visible(image, name)` take the image (not a drawable list) and return False/empty name for an empty projection. `Image.pick_correlate_layer(x, y)` returns the layer whose pixels are visible at (x, y) — transparent regions fall through to the layer below — and `None` outside the canvas.
@@ -417,7 +419,7 @@ These are not GIMP features, but they block reliable coverage.
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, the out-of-gamut probe, text rasterization, gradient segment editing, and brush property editing, and palette columns/export, and image status/component control, component extraction/shadow buffers, text markup/kerning/box, path copy/stroke edits, buffer inspection, image colormaps, image policies/tattoo state, copy-visible/layer picking, context options/stack, raw decoding, vector stroke details, and to-top/to-bottom ordering are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, the out-of-gamut probe, text rasterization, gradient segment editing, and brush property editing, and palette columns/export, and image status/component control, component extraction/shadow buffers, text markup/kerning/box, path copy/stroke edits, buffer inspection, image colormaps, image policies/tattoo state, copy-visible/layer picking, context options/stack, raw decoding, vector stroke details, to-top/to-bottom ordering, selection values, and named cut are done).
 
 ## PDB coverage appendix
 

@@ -213,6 +213,8 @@ class MCPServer:
             "group_merge": self._cmd_group_merge,
             "copy": self._cmd_edit_copy,
             "cut": self._cmd_edit_cut,
+            "cut_to_buffer": self._cmd_cut_to_buffer,
+            "selection_value": self._cmd_selection_value,
             "paste": self._cmd_edit_paste,
             "paste_as_new_image": self._cmd_edit_paste_as_new_image,
             "buffer_copy": self._cmd_buffer_copy,
@@ -4034,6 +4036,42 @@ class MCPServer:
             return {"status": "error", "message": f"Cut failed: {e}"}
         Gimp.displays_flush()
         return {"status": "success", "result": {"cut": bool(cut), "layer_id": layer.get_id()}}
+
+    def _cmd_selection_value(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        try:
+            x = int(params.get("x"))
+            y = int(params.get("y"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "x and y must be integers"}
+        if not 0 <= x < img.get_width() or not 0 <= y < img.get_height():
+            return {"status": "error",
+                    "message": f"({x}, {y}) is outside the image ({img.get_width()}x{img.get_height()})"}
+        try:
+            value = int(self._pdb_run("gimp-selection-value", image=img, x=x, y=y).index(1))
+        except RuntimeError as e:
+            return {"status": "error", "message": f"Could not read the selection: {e}"}
+        return {"status": "success",
+                "result": {"x": x, "y": y, "value": value, "selected": value > 0}}
+
+    def _cmd_cut_to_buffer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        name = params.get("buffer_name")
+        if not isinstance(name, str) or not name:
+            return {"status": "error", "message": "Missing 'buffer_name'"}
+        try:
+            actual = Gimp.edit_named_cut([layer], name)
+        except Exception as e:
+            return {"status": "error", "message": f"Cut to buffer failed: {e}"}
+        if not actual:
+            return {"status": "error", "message": "Nothing was cut"}
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"buffer": actual, "layer_id": layer.get_id()}}
 
     def _cmd_edit_paste(self, params):
         layer, err = self._layer_by_id(params.get("layer_id"))

@@ -2077,6 +2077,18 @@ def gimp_paste_as_new_image() -> str:
 
 
 @mcp.tool()
+def gimp_get_selection_value(image_id: int, x: int, y: int) -> str:
+    """Report whether a pixel is selected (0-255 value) at an image coordinate."""
+    return execute_cmd("selection_value", {"image_id": image_id, "x": x, "y": y})
+
+
+@mcp.tool()
+def gimp_cut_to_buffer(layer_id: int, buffer_name: str = "buffer") -> str:
+    """Cut the selection (or the whole drawable) into a named buffer."""
+    return execute_cmd("cut_to_buffer", {"layer_id": layer_id, "buffer_name": buffer_name})
+
+
+@mcp.tool()
 def gimp_copy_visible(image_id: int) -> str:
     """Copy the merged visible projection of an image to the clipboard."""
     return execute_cmd("copy_visible", {"image_id": image_id})

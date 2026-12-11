@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-288 first-class MCP tools. Every tool returns a JSON object; errors
+290 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -57,6 +57,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_crop_to_selection`](#gimp-crop-to-selection)
 - [`gimp_curves`](#gimp-curves)
 - [`gimp_cut`](#gimp-cut)
+- [`gimp_cut_to_buffer`](#gimp-cut-to-buffer)
 - [`gimp_delete_buffer`](#gimp-delete-buffer)
 - [`gimp_delete_guide`](#gimp-delete-guide)
 - [`gimp_delete_palette`](#gimp-delete-palette)
@@ -116,6 +117,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_sample_point`](#gimp-get-sample-point)
 - [`gimp_get_selected_items`](#gimp-get-selected-items)
 - [`gimp_get_selected_layers`](#gimp-get-selected-layers)
+- [`gimp_get_selection_value`](#gimp-get-selection-value)
 - [`gimp_get_simulation`](#gimp-get-simulation)
 - [`gimp_get_text_info`](#gimp-get-text-info)
 - [`gimp_get_vector_layer`](#gimp-get-vector-layer)
@@ -749,6 +751,14 @@ gimp_cut(layer_id: int)
 
 Cut the current selection out of a layer into the clipboard.
 
+## gimp_cut_to_buffer
+
+```python
+gimp_cut_to_buffer(layer_id: int, buffer_name: str = 'buffer')
+```
+
+Cut the selection (or the whole drawable) into a named buffer.
+
 ## gimp_delete_buffer
 
 ```python
@@ -1253,6 +1263,14 @@ gimp_get_selected_layers(image_id: int)
 ```
 
 List the image's selected layers.
+
+## gimp_get_selection_value
+
+```python
+gimp_get_selection_value(image_id: int, x: int, y: int)
+```
+
+Report whether a pixel is selected (0-255 value) at an image coordinate.
 
 ## gimp_get_simulation
 

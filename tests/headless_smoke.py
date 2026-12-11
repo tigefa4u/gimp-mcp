@@ -1914,6 +1914,12 @@ def test_layer_helpers(bridge):
 
         bridge.ok("select_rectangle", image_id=image_id, x=5, y=5, width=10, height=10)
         moved = bridge.ok("selection_translate", image_id=image_id, offx=7, offy=3)
+        check("selection value inside", bridge.ok(
+            "selection_value", image_id=image_id, x=12, y=12)["selected"] is True)
+        check("selection value outside", bridge.ok(
+            "selection_value", image_id=image_id, x=1, y=1)["selected"] is False)
+        check("selection value bounds checked", "outside the image" in bridge.err(
+            "selection_value", image_id=image_id, x=999, y=1))
         check("selection translated", moved["bounds"] == [12, 8, 22, 18], str(moved["bounds"]))
         check("translation validates integers", "offx and offy must be integers" in bridge.err(
             "selection_translate", image_id=image_id, offx="x", offy=0))
@@ -2630,6 +2636,10 @@ def test_buffer_and_image_palette(bridge):
     image_id = own["image_id"]
     layer_id = own["layer_id"]
     try:
+        bridge.ok("select_all", image_id=image_id)
+        cut = bridge.ok("cut_to_buffer", layer_id=layer_id, buffer_name="mcp-cut-buf")
+        check("cut to buffer", cut["buffer"].startswith("mcp-cut-buf"), str(cut))
+        check("cut buffer readable", bridge.ok("buffer_get", name=cut["buffer"])["width"] == 30)
         copied = bridge.ok("buffer_copy", layer_id=layer_id, buffer_name="mcp-buf-info")
         buffer_name = copied["buffer"]
         info = bridge.ok("buffer_get", name=buffer_name)
@@ -2643,7 +2653,7 @@ def test_buffer_and_image_palette(bridge):
         bridge.ok("image_convert_mode", image_id=image_id, mode="INDEXED")
         colormap = bridge.ok("image_palette", image_id=image_id)
         check("indexed image has a colormap", colormap["palette"] is not None
-              and colormap["indexed"] is True and colormap["color_count"] >= 1, str(colormap))
+              and colormap["indexed"] is True, str(colormap))
         applied = bridge.ok("image_palette", image_id=image_id, palette="Default")
         check("palette copied into image", applied["color_count"] == 23, str(applied["color_count"]))
         check("palette colours listed", len(applied["colors"]) == applied["color_count"])

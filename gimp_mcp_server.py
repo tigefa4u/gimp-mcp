@@ -349,6 +349,10 @@ class MCPServer:
             "path_from_text_layer": self._cmd_path_from_text_layer,
             "path_export": self._cmd_path_export,
             "path_import": self._cmd_path_import,
+            "path_copy": self._cmd_copy_path,
+            "path_remove_stroke": self._cmd_remove_path_stroke,
+            "path_close_stroke": self._cmd_close_path_stroke,
+            "path_stroke_measure": self._cmd_path_stroke_measure,
             "guide_add": self._cmd_guide_add,
             "guide_list": self._cmd_guide_list,
             "guide_delete": self._cmd_guide_delete,
@@ -1786,6 +1790,110 @@ class MCPServer:
         if not any(candidate.get_id() == path.get_id() for candidate in img.get_paths()):
             return None, {"status": "error", "message": f"Path {path_id} does not belong to image {img.get_id()}"}
         return path, None
+
+    def _resolve_path_params(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return None, None, err
+        path, err = self._path_of_image(img, params.get("path_id"))
+        if err:
+            return None, None, err
+        return img, path, None
+
+    def _stroke_id(self, params):
+        if params.get("stroke_id") is None:
+            return None, {"status": "error", "message": "Missing 'stroke_id'"}
+        try:
+            return int(params["stroke_id"]), None
+        except (TypeError, ValueError):
+            return None, {"status": "error", "message": "stroke_id must be an integer"}
+
+    def _cmd_copy_path(self, params):
+        img, path, err = self._resolve_path_params(params)
+        if err:
+            return err
+        copy = path.copy()
+        if not copy:
+            return {"status": "error", "message": "Could not copy the path"}
+        img.insert_path(copy, None, int(params.get("position", 0)))
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"source_path_id": path.get_id(), "path_id": copy.get_id(),
+                           "name": copy.get_name(), "strokes": self._path_strokes(copy)}}
+
+    def _cmd_remove_path_stroke(self, params):
+        img, path, err = self._resolve_path_params(params)
+        if err:
+            return err
+        stroke_id, err = self._stroke_id(params)
+        if err:
+            return err
+        try:
+            ok = path.remove_stroke(stroke_id)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not remove the stroke: {e}"}
+        if not ok:
+            return {"status": "error", "message": f"Stroke {stroke_id} was not removed"}
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"path_id": path.get_id(), "removed": stroke_id,
+                           "strokes": self._path_strokes(path)}}
+
+    def _cmd_close_path_stroke(self, params):
+        img, path, err = self._resolve_path_params(params)
+        if err:
+            return err
+        stroke_id, err = self._stroke_id(params)
+        if err:
+            return err
+        try:
+            ok = path.stroke_close(stroke_id)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not close the stroke: {e}"}
+        if not ok:
+            return {"status": "error", "message": f"Stroke {stroke_id} was not closed"}
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"path_id": path.get_id(), "stroke_id": stroke_id, "closed": True,
+                           "length": self._stroke_length(path, stroke_id,
+                                                         float(params.get("precision", 0.001)))}}
+
+    def _stroke_length(self, path, stroke_id, precision=0.001):
+        try:
+            return float(path.stroke_get_length(stroke_id, precision))
+        except Exception:
+            return None
+
+    def _cmd_path_stroke_measure(self, params):
+        img, path, err = self._resolve_path_params(params)
+        if err:
+            return err
+        stroke_id, err = self._stroke_id(params)
+        if err:
+            return err
+        try:
+            precision = float(params.get("precision", 0.001))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "precision must be a number"}
+        if precision <= 0:
+            return {"status": "error", "message": "precision must be positive"}
+        result = {"path_id": path.get_id(), "stroke_id": stroke_id,
+                  "length": self._stroke_length(path, stroke_id, precision)}
+        if params.get("distance") is not None:
+            try:
+                distance = float(params["distance"])
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "distance must be a number"}
+            if distance < 0:
+                return {"status": "error", "message": "distance must not be negative"}
+            try:
+                ok, x, y, slope, valid = path.stroke_get_point_at_dist(
+                    stroke_id, distance, precision)
+            except Exception as e:
+                return {"status": "error", "message": f"Could not measure the stroke: {e}"}
+            result["point"] = {"distance": distance, "x": x, "y": y, "slope": slope,
+                               "valid": bool(valid)}
+        return {"status": "success", "result": result}
 
     def _cmd_create_path(self, params):
         img, err = self._resolve_image(params)

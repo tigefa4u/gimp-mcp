@@ -197,6 +197,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_add_path_ellipse` | Add an ellipse stroke |
 | `gimp_extend_path_stroke` | Extend a stroke with lines or cubic curves |
 | `gimp_get_path_info` | Control points, length, and closure per stroke |
+| `gimp_copy_path` / `gimp_remove_path_stroke` / `gimp_close_path_stroke` / `gimp_path_stroke_measure` | Duplicate a path; edit and measure strokes |
 | `gimp_path_to_selection` | Path → selection (closed strokes only) |
 | `gimp_stroke_path` | Paint a path onto a layer with brush and foreground color |
 | `gimp_path_from_text_layer` | Glyph outlines of a text layer as a path |

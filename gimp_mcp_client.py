@@ -1374,6 +1374,40 @@ def gimp_list_paths(image_id: int) -> str:
 
 
 @mcp.tool()
+def gimp_copy_path(image_id: int, path_id: int, position: int = 0) -> str:
+    """Duplicate a path (the copy is inserted into the image)."""
+    return execute_cmd("path_copy", {"image_id": image_id, "path_id": path_id,
+                                     "position": position})
+
+
+@mcp.tool()
+def gimp_remove_path_stroke(image_id: int, path_id: int, stroke_id: int) -> str:
+    """Remove one stroke from a path."""
+    return execute_cmd("path_remove_stroke", {"image_id": image_id, "path_id": path_id,
+                                             "stroke_id": stroke_id})
+
+
+@mcp.tool()
+def gimp_close_path_stroke(image_id: int, path_id: int, stroke_id: int,
+                           precision: float = 0.001) -> str:
+    """Close a path stroke (needed before it contributes to a selection)."""
+    return execute_cmd("path_close_stroke", {"image_id": image_id, "path_id": path_id,
+                                             "stroke_id": stroke_id, "precision": precision})
+
+
+@mcp.tool()
+def gimp_path_stroke_measure(image_id: int, path_id: int, stroke_id: int,
+                             distance: Optional[float] = None,
+                             precision: float = 0.001) -> str:
+    """Measure a stroke's length, and optionally the point and slope at a distance."""
+    params = {"image_id": image_id, "path_id": path_id, "stroke_id": stroke_id,
+              "precision": precision}
+    if distance is not None:
+        params["distance"] = distance
+    return execute_cmd("path_stroke_measure", params)
+
+
+@mcp.tool()
 def gimp_delete_path(image_id: int, path_id: int) -> str:
     """Delete a path from an image."""
     return execute_cmd("path_delete", {"image_id": image_id, "path_id": path_id})

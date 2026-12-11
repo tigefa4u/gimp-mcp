@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-273 first-class MCP tools. Every tool returns a JSON object; errors
+277 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -29,6 +29,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_clear_metadata_tag`](#gimp-clear-metadata-tag)
 - [`gimp_clear_selection`](#gimp-clear-selection)
 - [`gimp_close_image`](#gimp-close-image)
+- [`gimp_close_path_stroke`](#gimp-close-path-stroke)
 - [`gimp_color_balance`](#gimp-color-balance)
 - [`gimp_color_out_of_gamut`](#gimp-color-out-of-gamut)
 - [`gimp_colorize`](#gimp-colorize)
@@ -38,6 +39,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_convert_color_profile`](#gimp-convert-color-profile)
 - [`gimp_convert_image_mode`](#gimp-convert-image-mode)
 - [`gimp_copy`](#gimp-copy)
+- [`gimp_copy_path`](#gimp-copy-path)
 - [`gimp_copy_to_buffer`](#gimp-copy-to-buffer)
 - [`gimp_create_brush`](#gimp-create-brush)
 - [`gimp_create_channel`](#gimp-create-channel)
@@ -163,6 +165,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_paste_as_new_image`](#gimp-paste-as-new-image)
 - [`gimp_paste_from_buffer`](#gimp-paste-from-buffer)
 - [`gimp_path_from_text_layer`](#gimp-path-from-text-layer)
+- [`gimp_path_stroke_measure`](#gimp-path-stroke-measure)
 - [`gimp_path_to_selection`](#gimp-path-to-selection)
 - [`gimp_pick_color`](#gimp-pick-color)
 - [`gimp_posterize`](#gimp-posterize)
@@ -179,6 +182,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_remove_floating_selection`](#gimp-remove-floating-selection)
 - [`gimp_remove_layer`](#gimp-remove-layer)
 - [`gimp_remove_layer_mask`](#gimp-remove-layer-mask)
+- [`gimp_remove_path_stroke`](#gimp-remove-path-stroke)
 - [`gimp_rename_buffer`](#gimp-rename-buffer)
 - [`gimp_rename_palette`](#gimp-rename-palette)
 - [`gimp_rename_resource`](#gimp-rename-resource)
@@ -481,6 +485,14 @@ gimp_close_image(image_id: int)
 Close an image without saving, deleting the displays this server created for it.
 Fails for tabs the user opened, which GIMP 3 does not let a plug-in close.
 
+## gimp_close_path_stroke
+
+```python
+gimp_close_path_stroke(image_id: int, path_id: int, stroke_id: int, precision: float = 0.001)
+```
+
+Close a path stroke (needed before it contributes to a selection).
+
 ## gimp_color_balance
 
 ```python
@@ -553,6 +565,14 @@ gimp_copy(image_id: int, layer_id: Optional[int] = None, copy_visible: bool = Fa
 ```
 
 Copy a layer's selection (or the whole visible image) to the clipboard.
+
+## gimp_copy_path
+
+```python
+gimp_copy_path(image_id: int, path_id: int, position: int = 0)
+```
+
+Duplicate a path (the copy is inserted into the image).
 
 ## gimp_copy_to_buffer
 
@@ -1643,6 +1663,14 @@ gimp_path_from_text_layer(image_id: int, layer_id: int)
 
 Create a path from a text layer's glyph outlines.
 
+## gimp_path_stroke_measure
+
+```python
+gimp_path_stroke_measure(image_id: int, path_id: int, stroke_id: int, distance: Optional[float] = None, precision: float = 0.001)
+```
+
+Measure a stroke's length, and optionally the point and slope at a distance.
+
 ## gimp_path_to_selection
 
 ```python
@@ -1780,6 +1808,14 @@ gimp_remove_layer_mask(layer_id: int, mode: str = 'APPLY')
 ```
 
 Remove a layer mask, applying it to the layer (APPLY) or dropping it (DISCARD).
+
+## gimp_remove_path_stroke
+
+```python
+gimp_remove_path_stroke(image_id: int, path_id: int, stroke_id: int)
+```
+
+Remove one stroke from a path.
 
 ## gimp_rename_buffer
 

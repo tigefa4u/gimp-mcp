@@ -2563,6 +2563,48 @@ def test_text_extras(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_path_extras(bridge):
+    section("path copy and stroke edits")
+    own = bridge.ok("image_new", width=60, height=60)
+    image_id = own["image_id"]
+    try:
+        path = bridge.ok("path_create", image_id=image_id, name="mcp-path-extra")
+        path_id = path["id"]
+        stroke = bridge.ok("path_add_stroke", image_id=image_id, path_id=path_id,
+                           points=[0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 20.0, 10.0])
+        stroke_id = stroke["stroke_id"]
+        measured = bridge.ok("path_stroke_measure", image_id=image_id, path_id=path_id,
+                             stroke_id=stroke_id)
+        check("stroke length measured", abs(measured["length"] - 30.0) < 0.01, str(measured["length"]))
+        point = bridge.ok("path_stroke_measure", image_id=image_id, path_id=path_id,
+                          stroke_id=stroke_id, distance=5.0)["point"]
+        check("point at distance", point["valid"] is True and abs(point["x"] - 5.0) < 0.01,
+              str(point))
+        closed = bridge.ok("path_close_stroke", image_id=image_id, path_id=path_id,
+                           stroke_id=stroke_id)
+        check("stroke closed", closed["closed"] is True and closed["length"] > measured["length"],
+              str(closed["length"]))
+
+        copied = bridge.ok("path_copy", image_id=image_id, path_id=path_id)
+        check("path copied", copied["path_id"] != path_id and copied["name"].startswith("mcp-path-extra"),
+              str(copied))
+        names = [p["name"] for p in bridge.ok("list_paths", image_id=image_id)]
+        check("copy inserted into image", sum(1 for n in names if n.startswith("mcp-path-extra")) == 2,
+              str(names))
+        removed = bridge.ok("path_remove_stroke", image_id=image_id,
+                            path_id=copied["path_id"], stroke_id=copied["strokes"][0])
+        check("stroke removed from copy", removed["strokes"] == [], str(removed))
+        check("unknown stroke refused", "not removed" in bridge.err(
+            "path_remove_stroke", image_id=image_id, path_id=path_id, stroke_id=99))
+        check("missing stroke id refused", "Missing 'stroke_id'" in bridge.err(
+            "path_stroke_measure", image_id=image_id, path_id=path_id))
+        check("negative distance refused", "must not be negative" in bridge.err(
+            "path_stroke_measure", image_id=image_id, path_id=path_id,
+            stroke_id=stroke_id, distance=-1.0))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2657,6 +2699,7 @@ def main():
         test_brush_properties(bridge)
         test_extract_and_levels(bridge)
         test_text_extras(bridge)
+        test_path_extras(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

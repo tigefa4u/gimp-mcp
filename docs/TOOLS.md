@@ -1519,10 +1519,10 @@ strokes is a flat [x1, y1, x2, y2, …] list; clone and heal need src_layer_id.
 ## gimp_paint_method
 
 ```python
-gimp_paint_method(method: Optional[str] = None)
+gimp_paint_method(method: Optional[str] = None, stroke_method: Optional[str] = None)
 ```
 
-Get or set the context paint method (gimp-paintbrush, gimp-pencil, …).
+Get or set the paint method and stroke method (LINE/PAINT_METHOD).
 
 ## gimp_paste
 

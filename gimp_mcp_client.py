@@ -2419,9 +2419,15 @@ def gimp_align_layer(layer_id: int, horizontal: str = "none",
                                        "vertical": vertical})
 
 @mcp.tool()
-def gimp_paint_method(method: Optional[str] = None) -> str:
-    """Get or set the context paint method (gimp-paintbrush, gimp-pencil, …)."""
-    return execute_cmd("paint_method", {"method": method})
+def gimp_paint_method(method: Optional[str] = None,
+                      stroke_method: Optional[str] = None) -> str:
+    """Get or set the paint method and stroke method (LINE/PAINT_METHOD)."""
+    params = {}
+    if method is not None:
+        params["method"] = method
+    if stroke_method is not None:
+        params["stroke_method"] = stroke_method
+    return execute_cmd("paint_method", params)
 
 
 @mcp.tool()

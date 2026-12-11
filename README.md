@@ -332,7 +332,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_get_layer_bounds` | Report a layer's size, offsets, and content bounds |
 | `gimp_translate_selection` | Move the selection by an integer offset |
 | `gimp_align_layer` | Align a layer to the canvas (left/center/right, top/middle/bottom) |
-| `gimp_paint_method` | Get or set the context paint method |
+| `gimp_paint_method` | Get or set the paint method and stroke method (LINE/PAINT_METHOD) |
 | `gimp_line_dash` | Get or set the line dash pattern and offset |
 | `gimp_transform_options` | Get or set transform direction and resize mode |
 | `gimp_dynamics` | Get or set brush dynamics and paint fade options |

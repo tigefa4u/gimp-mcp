@@ -5094,17 +5094,34 @@ class MCPServer:
             raise ValueError(f"Unknown {label} {value!r} (use {options})")
 
     def _cmd_paint_method(self, params):
-        if params.get("method") is None:
-            return {"status": "success", "result": {"method": Gimp.context_get_paint_method()}}
-        listing = Gimp.context_list_paint_methods()
-        available = list(listing[1]) if isinstance(listing, tuple) and len(listing) > 1 else list(listing or [])
-        method = str(params["method"])
-        if method not in available:
-            return {"status": "error",
-                    "message": f"Unknown paint method {method!r} (use {', '.join(available)})"}
-        if not Gimp.context_set_paint_method(method):
-            return {"status": "error", "message": f"Could not set paint method {method}"}
-        return {"status": "success", "result": {"method": Gimp.context_get_paint_method()}}
+        changed = {}
+        if params.get("method") is not None:
+            listing = Gimp.context_list_paint_methods()
+            available = list(listing[1]) if isinstance(listing, tuple) and len(listing) > 1 else list(listing or [])
+            method = str(params["method"])
+            if method not in available:
+                return {"status": "error",
+                        "message": f"Unknown paint method {method!r} (use {', '.join(available)})"}
+            if not Gimp.context_set_paint_method(method):
+                return {"status": "error", "message": f"Could not set paint method {method}"}
+            changed["method"] = Gimp.context_get_paint_method()
+        if params.get("stroke_method") is not None:
+            try:
+                stroke = self._context_enum(params["stroke_method"], Gimp.StrokeMethod,
+                                            "stroke method")
+            except ValueError as e:
+                return {"status": "error", "message": str(e)}
+            if not Gimp.context_set_stroke_method(stroke):
+                return {"status": "error", "message": "Could not set the stroke method"}
+            changed["stroke_method"] = self._enum_name(Gimp.context_get_stroke_method())
+        return {
+            "status": "success",
+            "result": {
+                "method": Gimp.context_get_paint_method(),
+                "stroke_method": self._enum_name(Gimp.context_get_stroke_method()),
+                "changed": changed,
+            },
+        }
 
     def _cmd_line_dash(self, params):
         changed = {}

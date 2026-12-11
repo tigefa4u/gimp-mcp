@@ -1849,6 +1849,12 @@ def test_context_options(bridge):
         bridge.ok("paint_method", method="gimp-paintbrush")
         check("bad paint method refused", "Unknown paint method" in bridge.err(
             "paint_method", method="gimp-bogus"))
+        stroke = bridge.ok("paint_method", stroke_method="LINE")
+        check("stroke method set", stroke["stroke_method"] == "LINE", str(stroke))
+        bridge.ok("paint_method", stroke_method="PAINT_METHOD")
+        check("stroke method read back", bridge.ok("paint_method")["stroke_method"] == "PAINT_METHOD")
+        check("stroke method validated", "Unknown stroke method" in bridge.err(
+            "paint_method", stroke_method="BOGUS"))
 
         dash = bridge.ok("line_dash", pattern=[4.0, 2.0], offset=1.5)
         check("dash pattern set", dash["pattern"] == [4.0, 2.0] and dash["offset"] == 1.5, str(dash))

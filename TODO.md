@@ -341,7 +341,6 @@ These are not GIMP features, but they block reliable coverage.
 - Filter opacity and blend mode are read-only in GIMP 3.2, measured: `DrawableFilter.set_opacity(0.4)` reads back 1.0 and `set_blend_mode(3)` keeps `LayerMode.REPLACE`; there is no `gimp-drawable-filter-set-opacity`, so no opacity/blend tool is exposed.
 - `gimp_get_filter_options` probes a temporary 1x1 image to read a filter's config defaults, because a `GimpDrawableFilterConfig` can only be created for an attached drawable.
 - Text outline width requires a unit (`set_outline_width(width, unit)`), and the enabled state is the `Gimp.TextOutline` enum (NONE/STROKE_ONLY/STROKE_FILL), not a boolean.
-- Rasterizing a text layer is not directly supported: `Gimp.Layer.new_from_drawable()` returns another `TextLayer`, so merge it down (`gimp_merge_down`) or flatten the image to bake the glyphs.
 - Palette entry getters return `(ok, value)` tuples through GI (`get_entry_name`, `add_entry`), so the handlers unwrap them; entry colours stay linear RGBA.
 - Writing palette entries requires an existing palette resource: create one with PDB `gimp-palette-new` and remove it with `Gimp.Palette.get_by_name(name).delete()` (the smoke suite does exactly that instead of touching a user palette).
 - `Path.stroke_scale()` scales about the stroke origin with no origin argument, and `stroke_rotate()` takes `(center_x, center_y, angle)` — the opposite of the PDB argument order.

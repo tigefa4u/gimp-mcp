@@ -118,7 +118,7 @@ first-class tools.
 - [x] Image thumbnails as base64 PNG (`gimp_get_image_thumbnail`, GdkPixbuf)
 - [x] Layer/path/channel list freeze/thaw (`gimp_set_frozen`)
 - [x] Undo groups, enable/disable, and freeze/thaw (`gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_enabled`, `gimp_set_undo_frozen`; freeze nests, thaw balances)
-- [ ] Redo — GIMP 3 has no undo/redo PDB procedure
+- [ ] Redo — verified: no PDB procedure name contains `redo` (1,031 names swept), and `Gimp.Image` has no redo method
 - [x] Selected layers getters/setters (`gimp_get_selected_layers`, `gimp_set_selected_layers`)
 - [x] Selected channel/path/drawable getters and channel/path setters (`gimp_get_selected_items`, `gimp_set_selected_items`; layers have their own tools)
 - [x] Image colour picker (`gimp_pick_color`) and the default new-layer mode reported by `gimp_get_image`; the default layer *name* has no API and the mode is read-only
@@ -200,7 +200,7 @@ first-class tools.
 - [x] Stroke geometry: control points and length (`gimp_get_path_info`)
 - [x] Translate/scale/rotate/flip/reverse strokes (`gimp_translate_path_stroke`, `gimp_scale_path_stroke`, `gimp_rotate_path_stroke`, `gimp_flip_path_stroke`, `gimp_reverse_path_stroke`)
 - [x] Path from text layer (`gimp_path_from_text_layer`)
-- [ ] Text along path (no API: `gimp-path-new-from-text-layer` converts text to a path, not text on a path)
+- [ ] Text along path — verified: no procedure name contains `along`; `gimp-path-new-from-text-layer` converts text to a path only
 - [ ] Selection to path — not exposed by GIMP 3.2 (no `Image` method, no PDB procedure)
 - [x] Path to selection (`gimp_path_to_selection`; only closed strokes contribute a region)
 - [x] Stroke path with the paint tool (`gimp_stroke_path`)
@@ -218,10 +218,10 @@ first-class tools.
 - [x] Antialias (`gimp_set_text_layout`)
 - [x] Box mode via `gimp_set_text_layout(box_width, box_height)` (`TextLayer.resize`; both dimensions required)
 - [x] Outline: color, width, antialias, cap, join, miter (`gimp_set_text_outline`)
-- [ ] Outline style/pattern (`set_outline_dash_offset` and `set_outline_direction` exist and are exposed, but not a dash pattern)
+- [ ] Outline dash pattern — verified: the 18 `outline` procedures cover colour/width/caps/joins/miter/dash offset/direction only; no dash-pattern setter
 - [x] Rasterize a text layer (`gimp_rasterize_text_layer`: merges the text into a new transparent canvas-sized layer below it; `Layer.new_from_drawable` and clipboard paste both keep the TextLayer type)
 - [x] Path from text (`gimp_path_from_text_layer`)
-- [ ] Text along a path (same limitation as the Paths section)
+- [ ] Text along a path — same verification as the Paths section (no API)
 
 ### 8. Context, tools, and resources
 
@@ -265,8 +265,8 @@ first-class tools.
 - [x] Grid get/set: style, spacing, offset, colors (`gimp_get_grid`, `gimp_set_grid`)
 - [x] Add, delete, list, and get sample points (`gimp_add_sample_point`, `gimp_delete_sample_point`, `gimp_list_sample_points`, `gimp_get_sample_point`)
 - [x] Move a guide in place (`gimp_move_guide`: reads orientation, deletes, re-adds at the new position)
-- [ ] Sample point colour (no getter exists in GIMP 3.2; `gimp-image-get-sample-point` is absent) and snapping preferences (no snap API at all)
-- [ ] Grid style in the sample-point list (snapping has no API in 3.2)
+- [ ] Sample point colour and snapping — verified: the only `sample-point` procedures are add/delete/find-next/get-position; there is no colour getter, and no snap procedure exists at all
+- [ ] Grid style in the sample-point list — nothing to implement: grid style already comes from `gimp_get_grid`, and snapping has no API
 
 ### 11. Parasites, metadata, and color management
 
@@ -274,7 +274,7 @@ first-class tools.
 - [x] Metadata read/save/load (`gimp_get_metadata`, `gimp_save_metadata`, `gimp_load_metadata`: tags, values, XML sidecar)
 - [x] Colour profile assign/convert (`gimp_set_color_profile`, `gimp_convert_color_profile`, `gimp_get_color_profile`, `gimp_export_color_profile`)
 - [x] Out-of-gamut probe (`gimp_color_out_of_gamut` builds the Babl space from `ColorProfile.get_space(intent)`)
-- [ ] Simulate paper/ink (no API in GIMP 3.2; simulation profile/intent/BPC are done)
+- [ ] Simulate paper/ink — verified: the 5 `simulation` procedures are get/set profile-from-file, intent, and BPC only; no paper/ink simulation
 - [x] Dither matrix (`gimp_set_dither_matrix`) and precision conversion (`gimp_set_image_precision`)
 
 ### 12. Undo, display, progress, and UI
@@ -283,8 +283,8 @@ first-class tools.
 - [x] Display present (`gimp_present_display`); displays are created/deleted by `gimp_create_image`/`gimp_open_file` and `gimp_close_image`, and the window handle is not exposed
 - [x] Progress init/update/pulse/text/end (`gimp_progress`); there is no user-facing cancel in GI and the progress window handle is not exposed
 - [x] Message handler get/set and message display (`gimp_message`, `gimp_message_handler`)
-- [ ] Resource popups for brushes/gradients/palettes/patterns/fonts
-- [ ] Image/item/drawable popup helpers
+- [ ] Resource popups — the `*-popup`/`*-set-popup` procedures exist but open modal UI (or register interactive callbacks); they cannot run headlessly, so they stay UI-only
+- [ ] Image/item/drawable popup helpers — same as resource popups: `gimp-images-popup`/`gimp-items-popup` are modal UI entry points
 - [x] Help topic listing (`gimp_list_help_topics`); the `gimp-help-*` procedures open the online browser and stay reachable through `gimp_execute_pdb`
 
 ### 13. Advanced GIMP 3.2 features
@@ -313,7 +313,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
 - [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, component extraction and shadow buffers, text markup/kerning/box, path copy/stroke edits, buffer inspection and image colormaps, image policies and tattoo state, copy-visible and layer picking, context options and stack, raw decoding, vector layer details, to-top/to-bottom ordering, selection value and named cut, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 769 checks)
-- [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
+- [ ] GUI smoke test — out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified. File-thumbnail procedures also return `EXECUTION_ERROR` headless (needs the thumbnailer service), so no thumbnail tool is exposed
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
 - [x] Installer/version checks (`install.py` probes gimp/gimp-3.2/gimp-3.0/gimp-2.10 and refuses GIMP 2.x)

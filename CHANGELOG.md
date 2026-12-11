@@ -48,6 +48,12 @@ closing gaps found by auditing the 1,031 PDB procedures.
   unit), `gimp_context_stack` (push/pop), `gimp_set_undo_frozen`,
   stroke-method support in `gimp_paint_method`.
 
+### Added
+
+- pre-commit configuration (`.pre-commit-config.yaml`) with pre-commit-hooks and
+  ruff, a correctness-only `ruff.toml`, and `mise run lint` / `lint-update`
+  tasks; pre-commit.ci is configured to autofix PRs and update hooks monthly.
+
 ### Fixed
 
 - Client tool signatures no longer use shared mutable `{}`/`[]` defaults

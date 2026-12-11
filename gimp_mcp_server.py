@@ -538,7 +538,7 @@ class MCPServer:
 
         f = img.get_file()
         file_path = f.get_path() if f else None
-        layers = [self._layer_info(l) for l in img.get_layers()]
+        layers = [self._layer_info(layer) for layer in img.get_layers()]
         channels = [self._channel_info(channel) for channel in img.get_channels()]
         paths = [self._path_info(path) for path in img.get_paths()]
 
@@ -684,7 +684,7 @@ class MCPServer:
         if not img:
             return {"status": "error", "message": f"Image {image_id} not found"}
 
-        layers = [self._layer_info(l) for l in img.get_layers()]
+        layers = [self._layer_info(layer) for layer in img.get_layers()]
         return {"status": "success", "result": layers}
 
     def _is_group(self, layer):

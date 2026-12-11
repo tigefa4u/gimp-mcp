@@ -1,0 +1,15 @@
+# Ruff configuration shared by the pre-commit hook and `uvx ruff`.
+#
+# Only correctness rules are enforced. The repository is hand-formatted and the
+# tool handlers deliberately catch broad exceptions for resilience, so style
+# rules and BLE001 are left out instead of rewriting the codebase for cosmetics.
+
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B006", "B008", "B017"]
+
+[lint.per-file-ignores]
+# gi.require_version() must run before the gi.repository imports
+"gimp_mcp_server.py" = ["E402"]

@@ -88,7 +88,7 @@ python3 install.py --link
 
 1. Open GIMP on your desktop.
 2. In the top menu, go to:
-   - **Filters** > **Development** > **Start MCP Server**  
+   - **Filters** > **Development** > **Start MCP Server**
    *(or **Tools** > **Start MCP Server**)*
 3. A small dialog will appear confirming:
    ```
@@ -460,6 +460,15 @@ Contributions to GIMP-MCP are welcome! Whether you are fixing bugs, improving GI
    ```
    `--keep` leaves a started instance running; `--gimp <path>` picks a specific binary.
    A mise task wraps the common case: `mise run test`.
+
+   The client-side resilience suite runs without GIMP: `mise run test-client`.
+   Lint runs the same hooks as pre-commit.ci: `mise run lint`
+   (`uvx pre-commit run --all-files`), and `mise run lint-update` bumps hook
+   revisions. `ruff.toml` limits ruff to correctness rules (E4/E7/E9, F, and
+   bugbear B006/B008/B017); E402 is ignored for the server because
+   `gi.require_version()` must run before the `gi.repository` imports. The `ci:`
+   block in `.pre-commit-config.yaml` enables PR autofixes and monthly hook
+   updates on pre-commit.ci.
 
 3. **Run the FastMCP bridge**:
    ```bash

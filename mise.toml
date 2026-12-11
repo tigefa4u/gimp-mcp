@@ -9,3 +9,11 @@ run = "python3 install.py && python3 tests/headless_smoke.py --start"
 [tasks.test-client]
 description = "Run the client bridge resilience tests (no GIMP required)"
 run = "python3 tests/test_client_resilience.py"
+
+[tasks.lint]
+description = "Run pre-commit hooks on every file"
+run = "uvx pre-commit run --all-files"
+
+[tasks.lint-update]
+description = "Update pre-commit hook revisions"
+run = "uvx pre-commit autoupdate"

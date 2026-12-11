@@ -22,7 +22,7 @@
 
 ## Features
 
-Plug-in version **0.5.0** — see [CHANGELOG.md](CHANGELOG.md) for the
+Plug-in version **0.6.0** — see [CHANGELOG.md](CHANGELOG.md) for the
 release history and known gaps.
 
 - **GIMP 3.x Support**: Native GObject Introspection bindings (`gi.repository.Gimp`, `Gegl`, `GLib`, `Gtk`). GIMP 2.10 is not supported.

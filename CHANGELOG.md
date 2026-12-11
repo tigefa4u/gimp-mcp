@@ -8,6 +8,47 @@ The plug-in version is reported by `gimp_status` (`plugin_version`) and defined
 in `gimp_mcp_server.py` (`PLUGIN_VERSION`) and `gimp_mcp_client.py`
 (`__version__`); keep the two in sync.
 
+## [0.6.0] - 2026-12-11
+
+Expands the typed surface from 252 to **287 MCP tools** (749 headless checks),
+closing gaps found by auditing the 1,031 PDB procedures.
+
+### Added
+
+- Brush resources: `gimp_get_brush`, `gimp_set_brush`, `gimp_create_brush`
+  (generated shape, radius, spikes, hardness, aspect, angle, spacing, bitmap size).
+- Gradient editing: `gimp_get_gradient_segments`, `gimp_set_gradient_segment`,
+  `gimp_gradient_segment_op` (delete/flip/move/replicate/split/blend/redistribute,
+  colouring and blending enums), `gimp_get_gradient_samples`.
+- Palettes: `gimp_set_palette_columns`, `gimp_export_palette`
+  (CSS/Java/PHP/Python/text, active-palette export with context restore).
+- Images: richer `gimp_get_image` (dirty, tattoo state, unit, resolution,
+  XCF/import/export paths, components, colormap); `gimp_set_image_file`,
+  `gimp_set_component`, `gimp_set_frozen`, `gimp_apply_image_policy`,
+  `gimp_clean_image`, `gimp_image_tattoo_state`, `gimp_image_palette`.
+- Drawables: `gimp_levels_stretch`, `gimp_extract_component`,
+  `gimp_shadow_buffer` (merge/free), `gimp_copy_visible`,
+  `gimp_copy_visible_to_buffer`.
+- Text: `gimp_set_text_markup`; kerning, base direction, and box sizing via
+  `gimp_set_text_layout`; `gimp_rasterize_text_layer`.
+- Paths: `gimp_copy_path`, `gimp_remove_path_stroke`,
+  `gimp_close_path_stroke`, `gimp_path_stroke_measure` (length, point at distance).
+- Layers: `gimp_pick_layer` (layer visible at a coordinate); `gimp_get_item_info`
+  reports tree position.
+- Buffers: `gimp_get_buffer` (dimensions, image type).
+- Context: `gimp_set_context_options` (opacity, antialias, feather, distance
+  metric, diagonal neighbours, gradient repeat/reverse/blend space, line-width
+  unit), `gimp_context_stack` (push/pop), `gimp_set_undo_frozen`,
+  stroke-method support in `gimp_paint_method`.
+
+### Fixed
+
+- `gimp_set_image_resolution(unit="MM")` was rejected because the unit table
+  pointed at a non-existent `Gimp.Unit.millimeter` (the factory is `mm`).
+- The resolution tool silently ignored `unit` when GIMP refused it (PIXEL and
+  PERCENT are not image units); the applied unit is now verified by readback
+  and an error is reported.
+
 ## [0.5.0] - 2026-12-10
 
 First consolidated release of the GIMP 3.2 automation surface: **252 typed MCP

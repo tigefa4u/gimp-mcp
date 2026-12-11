@@ -62,7 +62,7 @@ def main():
     lines = [
         "# gimp-mcp tool reference",
         "",
-        f"Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.",
+        "Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.",
         f"{len(tools)} first-class MCP tools. Every tool returns a JSON object; errors",
         "carry `status: \"error\"` and a `message`.",
         "",

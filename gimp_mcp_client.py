@@ -5,7 +5,6 @@ Compatible with GIMP 3.x and FastMCP.
 """
 
 import os
-import sys
 import json
 import select
 import socket
@@ -516,7 +515,8 @@ def gimp_save_image(image_id: int, file_path: str) -> str:
 
 
 @mcp.tool()
-def gimp_apply_filter(drawable_id: int, filter_name: str = "gegl:gaussian-blur", properties: dict = {}) -> str:
+def gimp_apply_filter(drawable_id: int, filter_name: str = "gegl:gaussian-blur",
+                      properties: Optional[dict] = None) -> str:
     """Apply a GEGL filter to a drawable/layer.
 
     Parameters:
@@ -530,12 +530,12 @@ def gimp_apply_filter(drawable_id: int, filter_name: str = "gegl:gaussian-blur",
     return execute_cmd("apply_filter", {
         "drawable_id": drawable_id,
         "filter": filter_name,
-        "properties": properties
+        "properties": properties or {},
     })
 
 
 @mcp.tool()
-def gimp_execute_pdb(procedure_name: str, args: dict = {}) -> str:
+def gimp_execute_pdb(procedure_name: str, args: Optional[dict] = None) -> str:
     """Execute any procedure from the GIMP Procedural Database (PDB).
 
     Parameters:
@@ -545,7 +545,7 @@ def gimp_execute_pdb(procedure_name: str, args: dict = {}) -> str:
     Returns:
     - JSON string of procedure return values.
     """
-    return execute_cmd("pdb_call", {"procedure": procedure_name, "args": args})
+    return execute_cmd("pdb_call", {"procedure": procedure_name, "args": args or {}})
 
 
 @mcp.tool()
@@ -1022,14 +1022,14 @@ def gimp_export_image(
     image_id: int,
     file_path: str,
     format: Optional[str] = None,
-    options: dict = {},
+    options: Optional[dict] = None,
 ) -> str:
     """Export an image with explicit file-format options (PNG, JPEG, TIFF, WebP, PSD, PDF, GIF, …).
     format: inferred from the path extension when omitted (jpg/tif/heic aliases accepted).
     options: format procedure properties, e.g. {"compression": 9} or {"quality": 95};
     use gimp_get_export_options to list valid names, types, and defaults.
     """
-    params = {"image_id": image_id, "path": file_path, "options": options}
+    params = {"image_id": image_id, "path": file_path, "options": options or {}}
     if format is not None:
         params["format"] = format
     return execute_cmd("export_image", params)
@@ -1052,8 +1052,8 @@ def gimp_call_method(
     target: str,
     method: str,
     id: Optional[int] = None,
-    args: list = [],
-    kwargs: dict = {},
+    args: Optional[list] = None,
+    kwargs: Optional[dict] = None,
 ) -> str:
     """Call any GIMP API method on an object — the escape hatch for procedures whose PDB form needs arrays.
     target: image, layer, item, channel, path, display (with id), or context, gimp, pdb.
@@ -1061,7 +1061,8 @@ def gimp_call_method(
     objects/colors, so gimp_call_method("image", "set_selected_layers", id=3, args=[["layer:12"]]) works.
     Arbitrary API access: same trust level as gimp_run_python.
     """
-    params = {"target": target, "method": method, "args": args, "kwargs": kwargs}
+    params = {"target": target, "method": method,
+              "args": args or [], "kwargs": kwargs or {}}
     if id is not None:
         params["id"] = id
     return execute_cmd("call_method", params)
@@ -1892,12 +1893,13 @@ def gimp_get_filter_options(filter_name: str) -> str:
 
 
 @mcp.tool()
-def gimp_add_filter(layer_id: int, filter_name: str, properties: dict = {}, name: Optional[str] = None) -> str:
+def gimp_add_filter(layer_id: int, filter_name: str, properties: Optional[dict] = None,
+                    name: Optional[str] = None) -> str:
     """Attach a non-destructive GEGL filter to a layer.
     filter_name: an operation such as "gegl:gaussian-blur" (see gimp_list_filter_operations).
     properties: filter config values, e.g. {"std-dev-x": 6.0}.
     """
-    params = {"layer_id": layer_id, "filter_name": filter_name, "properties": properties}
+    params = {"layer_id": layer_id, "filter_name": filter_name, "properties": properties or {}}
     if name is not None:
         params["name"] = name
     return execute_cmd("filter_add", params)
@@ -1916,10 +1918,11 @@ def gimp_set_filter_visibility(layer_id: int, filter_id: int, visible: bool = Tr
 
 
 @mcp.tool()
-def gimp_set_filter_properties(layer_id: int, filter_id: int, properties: dict = {}) -> str:
+def gimp_set_filter_properties(layer_id: int, filter_id: int,
+                               properties: Optional[dict] = None) -> str:
     """Change an attached filter's properties."""
     return execute_cmd("filter_set_properties", {"layer_id": layer_id, "filter_id": filter_id,
-                                                 "properties": properties})
+                                                 "properties": properties or {}})
 
 
 @mcp.tool()
@@ -2987,7 +2990,8 @@ def gimp_get_layer_mask(layer_id: int) -> str:
 
 # Backward compatibility tool
 @mcp.tool()
-def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) -> str:
+def call_api(ctx: Context, api_path: str, args: Optional[list] = None,
+             kwargs: Optional[dict] = None) -> str:
     """Call any GIMP API method dynamically (legacy compatibility).
 
     Parameters:
@@ -2995,7 +2999,8 @@ def call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {}) ->
     - args: List of positional arguments
     - kwargs: Dictionary of keyword arguments
     """
-    return execute_cmd("call_api", {"api_path": api_path, "args": args, "kwargs": kwargs})
+    return execute_cmd("call_api", {"api_path": api_path,
+                                    "args": args or [], "kwargs": kwargs or {}})
 
 
 def main():

@@ -303,7 +303,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 ## call_api
 
 ```python
-call_api(ctx: Context, api_path: str, args: list = [], kwargs: dict = {})
+call_api(ctx: Context, api_path: str, args: Optional[list] = None, kwargs: Optional[dict] = None)
 ```
 
 Call any GIMP API method dynamically (legacy compatibility).
@@ -324,7 +324,7 @@ Add an alpha channel to a layer that lacks one.
 ## gimp_add_filter
 
 ```python
-gimp_add_filter(layer_id: int, filter_name: str, properties: dict = {}, name: Optional[str] = None)
+gimp_add_filter(layer_id: int, filter_name: str, properties: Optional[dict] = None, name: Optional[str] = None)
 ```
 
 Attach a non-destructive GEGL filter to a layer.
@@ -401,7 +401,7 @@ Anchor a floating selection, merging it into the layer it is attached to.
 ## gimp_apply_filter
 
 ```python
-gimp_apply_filter(drawable_id: int, filter_name: str = 'gegl:gaussian-blur', properties: dict = {})
+gimp_apply_filter(drawable_id: int, filter_name: str = 'gegl:gaussian-blur', properties: Optional[dict] = None)
 ```
 
 Apply a GEGL filter to a drawable/layer.
@@ -457,7 +457,7 @@ Seed-fill a contiguous region (defaults to the layer centre).
 ## gimp_call_method
 
 ```python
-gimp_call_method(target: str, method: str, id: Optional[int] = None, args: list = [], kwargs: dict = {})
+gimp_call_method(target: str, method: str, id: Optional[int] = None, args: Optional[list] = None, kwargs: Optional[dict] = None)
 ```
 
 Call any GIMP API method on an object — the escape hatch for procedures whose PDB form needs arrays.
@@ -874,7 +874,7 @@ Equalize a layer's histogram.
 ## gimp_execute_pdb
 
 ```python
-gimp_execute_pdb(procedure_name: str, args: dict = {})
+gimp_execute_pdb(procedure_name: str, args: Optional[dict] = None)
 ```
 
 Execute any procedure from the GIMP Procedural Database (PDB).
@@ -897,7 +897,7 @@ Write an image's ICC profile to a file (effective profile by default).
 ## gimp_export_image
 
 ```python
-gimp_export_image(image_id: int, file_path: str, format: Optional[str] = None, options: dict = {})
+gimp_export_image(image_id: int, file_path: str, format: Optional[str] = None, options: Optional[dict] = None)
 ```
 
 Export an image with explicit file-format options (PNG, JPEG, TIFF, WebP, PSD, PDF, GIF, …).
@@ -2348,7 +2348,7 @@ Set the dither matrix used when converting to indexed mode (0,0 resets).
 ## gimp_set_filter_properties
 
 ```python
-gimp_set_filter_properties(layer_id: int, filter_id: int, properties: dict = {})
+gimp_set_filter_properties(layer_id: int, filter_id: int, properties: Optional[dict] = None)
 ```
 
 Change an attached filter's properties.

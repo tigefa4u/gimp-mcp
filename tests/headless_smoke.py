@@ -789,7 +789,7 @@ def test_context(bridge):
 def test_image_lifecycle(bridge, workdir):
     section("image resolution, mode, precision, undo, selection")
     own = bridge.ok("image_new", width=64, height=48, fill_type="WHITE")
-    image_id, layer_id = own["image_id"], own["layer_id"]
+    image_id, _layer_id = own["image_id"], own["layer_id"]
     try:
         resolution = bridge.ok("image_resolution_get", image_id=image_id)
         check("default resolution is 300 dpi inches",
@@ -2139,7 +2139,7 @@ def test_layer_modes_and_pick_color(bridge):
 def test_context_save_restore_and_selected_items(bridge):
     section("context save/restore and selected items")
     own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
-    image_id, layer_id = own["image_id"], own["layer_id"]
+    image_id, _layer_id = own["image_id"], own["layer_id"]
     other = None
     try:
         saved = bridge.ok("context_save")

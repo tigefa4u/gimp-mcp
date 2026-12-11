@@ -3153,7 +3153,7 @@ class MCPServer:
             return {"status": "error", "message": "width and height must be positive"}
         alpha_name = str(params.get("alpha", "KEEP_ALPHA")).upper()
         try:
-            from gi.repository import GdkPixbuf
+            from gi.repository import GdkPixbuf  # noqa: F401 - availability probe
         except ImportError:
             return {"status": "error", "message": "GdkPixbuf is not available in this GIMP build"}
         try:
@@ -5595,9 +5595,10 @@ class MCPServer:
         if err:
             return err
         offs = drawable.get_offsets()
-        if isinstance(offs, tuple):
-            ok, offset_x, offset_y = offs[0], offs[1], offs[2] if len(offs) > 2 else 0
-        else:
+        try:
+            offset_x = int(offs[1])
+            offset_y = int(offs[2]) if len(offs) > 2 else 0
+        except (TypeError, IndexError):
             offset_x, offset_y = 0, 0
         result = {
             "layer_id": drawable.get_id(),

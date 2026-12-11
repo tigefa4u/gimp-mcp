@@ -50,6 +50,12 @@ closing gaps found by auditing the 1,031 PDB procedures.
 
 ### Fixed
 
+- Client tool signatures no longer use shared mutable `{}`/`[]` defaults
+  (`gimp_apply_filter`, `gimp_execute_pdb`, `gimp_call_method`, `gimp_add_filter`,
+  `gimp_set_filter_properties`, `call_api`, `gimp_export_image`); values are
+  normalised inside the wrappers. `gimp_layer_bounds` no longer unpacks an
+  unused status value or risk an `IndexError` on a malformed offsets tuple.
+
 - `gimp_set_image_resolution(unit="MM")` was rejected because the unit table
   pointed at a non-existent `Gimp.Unit.millimeter` (the factory is `mm`).
 - The resolution tool silently ignored `unit` when GIMP refused it (PIXEL and

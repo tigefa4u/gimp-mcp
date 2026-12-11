@@ -175,6 +175,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_list_fonts` | List font identifiers, optionally filtered |
 | `gimp_get_colors` / `gimp_set_colors` | Read or set the foreground/background colors |
 | `gimp_swap_colors` / `gimp_reset_colors` | Swap or reset to GIMP's default colors |
+| `gimp_levels_stretch` / `gimp_extract_component` / `gimp_shadow_buffer` | Auto levels; reduce to one component; merge/free the shadow buffer |
 | `gimp_invert` | Invert a layer (sRGB or linear) |
 | `gimp_desaturate` | Desaturate with LUMINANCE/LUMA/LIGHTNESS/AVERAGE/VALUE |
 | `gimp_brightness_contrast` | Adjust brightness and contrast (−1.0…1.0) |

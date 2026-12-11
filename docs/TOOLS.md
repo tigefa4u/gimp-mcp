@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-269 first-class MCP tools. Every tool returns a JSON object; errors
+272 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -71,6 +71,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_export_path`](#gimp-export-path)
 - [`gimp_export_selection`](#gimp-export-selection)
 - [`gimp_extend_path_stroke`](#gimp-extend-path-stroke)
+- [`gimp_extract_component`](#gimp-extract-component)
 - [`gimp_fill`](#gimp-fill)
 - [`gimp_fill_polygon`](#gimp-fill-polygon)
 - [`gimp_find_guide`](#gimp-find-guide)
@@ -121,6 +122,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_layer_from_drawable`](#gimp-layer-from-drawable)
 - [`gimp_layer_from_visible`](#gimp-layer-from-visible)
 - [`gimp_levels`](#gimp-levels)
+- [`gimp_levels_stretch`](#gimp-levels-stretch)
 - [`gimp_line_dash`](#gimp-line-dash)
 - [`gimp_link_layer_get`](#gimp-link-layer-get)
 - [`gimp_link_layer_new`](#gimp-link-layer-new)
@@ -261,6 +263,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_undo_frozen`](#gimp-set-undo-frozen)
 - [`gimp_set_vector_fill`](#gimp-set-vector-fill)
 - [`gimp_set_vector_stroke`](#gimp-set-vector-stroke)
+- [`gimp_shadow_buffer`](#gimp-shadow-buffer)
 - [`gimp_shadows_highlights`](#gimp-shadows-highlights)
 - [`gimp_status`](#gimp-status)
 - [`gimp_stroke_item`](#gimp-stroke-item)
@@ -856,6 +859,14 @@ gimp_extend_path_stroke(image_id: int, path_id: int, stroke_id: int, points: lis
 Extend an existing stroke.
 mode LINE: points are [x, y] pairs; mode CURVE: [cx1, cy1, cx2, cy2, x, y] sextets.
 
+## gimp_extract_component
+
+```python
+gimp_extract_component(layer_id: int, component: str, invert: bool = False, linear: bool = False)
+```
+
+Reduce a drawable to one colour component in place (RED/GREEN/BLUE/GRAY/INDEXED/ALPHA).
+
 ## gimp_fill
 
 ```python
@@ -1282,6 +1293,14 @@ gimp_levels(layer_id: int, channel: str = 'VALUE', low_input: float = 0.0, high_
 ```
 
 Apply colour levels to a layer (input/output ranges and gamma).
+
+## gimp_levels_stretch
+
+```python
+gimp_levels_stretch(layer_id: int)
+```
+
+Auto-stretch intensity levels over the drawable's 0-255 range.
 
 ## gimp_line_dash
 
@@ -2518,6 +2537,16 @@ gimp_set_vector_stroke(layer_id: int, color: Optional[str] = None, width: Option
 ```
 
 Set a vector layer's stroke colour, width, caps/joins, or dash pattern.
+
+## gimp_shadow_buffer
+
+```python
+gimp_shadow_buffer(layer_id: int, action: str, undo: bool = True)
+```
+
+Merge the drawable's shadow buffer into it, or free the shadow data.
+
+The shadow buffer is a Gegl.Buffer (not a GimpDrawable); get_pixel cannot read it.
 
 ## gimp_shadows_highlights
 

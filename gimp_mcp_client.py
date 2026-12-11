@@ -1180,6 +1180,28 @@ def gimp_reset_colors() -> str:
 
 
 @mcp.tool()
+def gimp_levels_stretch(layer_id: int) -> str:
+    """Auto-stretch intensity levels over the drawable's 0-255 range."""
+    return execute_cmd("levels_stretch", {"layer_id": layer_id})
+
+
+@mcp.tool()
+def gimp_extract_component(layer_id: int, component: str,
+                           invert: bool = False, linear: bool = False) -> str:
+    """Reduce a drawable to one colour component in place (RED/GREEN/BLUE/GRAY/INDEXED/ALPHA)."""
+    return execute_cmd("extract_component", {"layer_id": layer_id, "component": component,
+                                             "invert": invert, "linear": linear})
+
+
+@mcp.tool()
+def gimp_shadow_buffer(layer_id: int, action: str, undo: bool = True) -> str:
+    """Merge the drawable's shadow buffer into it, or free the shadow data.
+
+    The shadow buffer is a Gegl.Buffer (not a GimpDrawable); get_pixel cannot read it."""
+    return execute_cmd("shadow_buffer", {"layer_id": layer_id, "action": action, "undo": undo})
+
+
+@mcp.tool()
 def gimp_invert(layer_id: int, linear: bool = False) -> str:
     """Invert a layer. linear=True inverts in linear light instead of sRGB values."""
     return execute_cmd("invert", {"layer_id": layer_id, "linear": linear})

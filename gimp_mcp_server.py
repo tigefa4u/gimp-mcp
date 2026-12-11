@@ -176,6 +176,9 @@ class MCPServer:
             "image_file_set": self._cmd_set_image_file,
             "image_component": self._cmd_set_component,
             "image_frozen": self._cmd_set_frozen,
+            "levels_stretch": self._cmd_levels_stretch,
+            "extract_component": self._cmd_extract_component,
+            "shadow_buffer": self._cmd_shadow_buffer,
             "image_new": self._cmd_image_new,
             "layer_list": self._cmd_layer_list,
             "layer_new": self._cmd_layer_new,
@@ -6858,6 +6861,68 @@ class MCPServer:
             return {"status": "error", "message": f"Could not create brush {name!r}"}
         Gimp.brushes_refresh()
         return {"status": "success", "result": self._brush_info(brush)}
+
+    def _cmd_levels_stretch(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        try:
+            self._pdb_run("gimp-drawable-levels-stretch", drawable=drawable)
+        except RuntimeError as e:
+            return {"status": "error", "message": f"Levels stretch failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"layer_id": drawable.get_id(), "applied": True, "operation": "levels-stretch"}}
+
+    def _cmd_extract_component(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        name = params.get("component")
+        if not isinstance(name, str) or not name:
+            return {"status": "error", "message": "Missing 'component'"}
+        try:
+            component = self._context_enum(name, Gimp.ChannelType, "component")
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        try:
+            self._pdb_run("gimp-drawable-extract-component", drawable=drawable,
+                          component=int(component),
+                          invert=bool(params.get("invert", False)),
+                          linear=bool(params.get("linear", False)))
+        except RuntimeError as e:
+            return {"status": "error", "message": f"Component extraction failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"layer_id": drawable.get_id(), "component": str(name).upper(),
+                           "invert": bool(params.get("invert", False)),
+                           "linear": bool(params.get("linear", False)),
+                           "has_alpha": drawable.has_alpha()}}
+
+    def _cmd_shadow_buffer(self, params):
+        drawable, err = self._drawable_from(params)
+        if err:
+            return err
+        action = str(params.get("action", "") or "").lower()
+        if action not in ("merge", "free"):
+            return {"status": "error", "message": f"Unknown shadow action {action!r} (use merge or free)"}
+        try:
+            if action == "merge":
+                ok = drawable.merge_shadow(bool(params.get("undo", True)))
+            else:
+                ok = drawable.free_shadow()
+        except Exception as e:
+            return {"status": "error", "message": f"Shadow {action} failed: {e}"}
+        buffer = drawable.get_shadow_buffer()
+        extent = buffer.get_extent() if buffer is not None else None
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"layer_id": drawable.get_id(), "action": action,
+                           "changed": bool(ok),
+                           "shadow_buffer": "GeglBuffer" if buffer is not None else None,
+                           "extent": {"x": extent.x, "y": extent.y,
+                                       "width": extent.width, "height": extent.height}
+                           if extent is not None else None}}
 
     def _cmd_select_none(self, params):
         img, err = self._resolve_image(params)

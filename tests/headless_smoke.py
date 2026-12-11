@@ -2478,6 +2478,57 @@ def test_brush_properties(bridge):
         bridge.ok("resource_delete", kind="brush", name=name)
 
 
+def test_extract_and_levels(bridge):
+    section("component extraction, auto levels, shadow buffer")
+    own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        layer = bridge.ok("layer_new", image_id=image_id, name="paint", width=40, height=30)
+        layer_id = layer["layer_id"]
+        bridge.ok("fill", layer_id=layer_id, fill_type="TRANSPARENT")
+        bridge.ok("set_colors", foreground="#ff0000")
+        bridge.ok("select_rectangle", image_id=image_id, x=0, y=0, width=20, height=30)
+        bridge.ok("fill", layer_id=layer_id, fill_type="FOREGROUND")
+        bridge.ok("set_colors", foreground="#0000ff")
+        bridge.ok("select_rectangle", image_id=image_id, x=20, y=0, width=20, height=30)
+        bridge.ok("fill", layer_id=layer_id, fill_type="FOREGROUND")
+        bridge.ok("select_none", image_id=image_id)
+
+        extracted = bridge.ok("extract_component", layer_id=layer_id, component="RED")
+        check("red component extracted", extracted["component"] == "RED", str(extracted))
+        red = bridge.ok("get_pixel", layer_id=layer_id, x=5, y=5)["color"]
+        blue = bridge.ok("get_pixel", layer_id=layer_id, x=30, y=5)["color"]
+        check("red region becomes white", red[0] > 0.99 and red[1] > 0.99 and red[2] > 0.99,
+              str([round(v, 2) for v in red]))
+        check("blue region becomes black", max(blue[:3]) < 0.01,
+              str([round(v, 2) for v in blue]))
+        check("unknown component refused", "Unknown component" in bridge.err(
+            "extract_component", layer_id=layer_id, component="PINK"))
+
+        # Auto levels over a two-value image: darkest -> ~0, lightest -> ~1.
+        bridge.ok("fill", layer_id=layer_id, fill_type="WHITE")
+        bridge.ok("set_colors", foreground="#303030")
+        bridge.ok("select_rectangle", image_id=image_id, x=0, y=0, width=20, height=30)
+        bridge.ok("fill", layer_id=layer_id, fill_type="FOREGROUND")
+        bridge.ok("select_none", image_id=image_id)
+        stretched = bridge.ok("levels_stretch", layer_id=layer_id)
+        check("levels stretch applied", stretched["applied"] is True, str(stretched))
+        dark = bridge.ok("get_pixel", layer_id=layer_id, x=5, y=5)["color"]
+        light = bridge.ok("get_pixel", layer_id=layer_id, x=30, y=5)["color"]
+        check("stretch darkens the low end", dark[0] < 0.05, str([round(v, 3) for v in dark]))
+        check("stretch raises the high end", light[0] > 0.9, str([round(v, 2) for v in light]))
+
+        merged = bridge.ok("shadow_buffer", layer_id=layer_id, action="merge")
+        check("shadow merged", merged["changed"] is True and merged["shadow_buffer"] == "GeglBuffer",
+              str(merged))
+        freed = bridge.ok("shadow_buffer", layer_id=layer_id, action="free")
+        check("shadow freed", freed["changed"] is True and freed["action"] == "free", str(freed))
+        check("unknown shadow action refused", "Unknown shadow action" in bridge.err(
+            "shadow_buffer", layer_id=layer_id, action="borrow"))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2570,6 +2621,7 @@ def main():
         test_rasterize_text(bridge)
         test_gradient_segments(bridge)
         test_brush_properties(bridge)
+        test_extract_and_levels(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

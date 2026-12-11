@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **269 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **272 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -24,6 +24,7 @@ text_layer_new, text_set, text_set_font, text_set_color,
 text_set_justification, text_set_layout, text_set_outline, text_info, list_fonts,
 get_colors, set_colors, swap_colors, reset_colors,
 invert, desaturate, brightness_contrast, colorize, posterize, threshold,
+levels_stretch, extract_component, shadow_buffer,
 list_channels, create_channel, duplicate_channel, remove_channel,
 set_channel_properties, save_selection_to_channel, channel_to_selection,
 new_channel_from_component, combine_masks,
@@ -152,12 +153,12 @@ first-class tools.
 - [x] Stroke selection (`gimp-drawable-edit-stroke-selection`)
 - [x] Stroke item, bucket fill, and gradient fill (`gimp_stroke_item`, `gimp_bucket_fill`, `gimp_gradient_fill`); bucket fill rejects a fully transparent seed
 - [x] Edit copy/cut/paste, paste as new image, named buffers (`gimp_copy`, `gimp_cut`, `gimp_paste`, `gimp_paste_as_new_image`, `gimp_copy_to_buffer`, `gimp_paste_from_buffer`, `gimp_list_buffers`, `gimp_rename_buffer`, `gimp_delete_buffer`); paste creates a layer, so paste-as-new-layer and paste-as-new-image are covered
-- [x] Invert, brightness/contrast, colorize, desaturate, posterize, threshold
+- [x] Invert, brightness/contrast, colorize, desaturate, posterize, threshold, auto levels (`gimp_levels_stretch`), and component extraction (`gimp_extract_component`: reduce a drawable to RED/GREEN/BLUE/GRAY/INDEXED/ALPHA in place, optional invert/linear)
 - [x] Levels, curves, hue/saturation, colour balance, equalize, shadows/highlights (`gimp_levels`, `gimp_curves`, `gimp_hue_saturation`, `gimp_color_balance`, `gimp_equalize`, `gimp_shadows_highlights`)
 - [x] Get/set pixel and histogram statistics (`gimp_get_pixel`, `gimp_set_pixel`, `gimp_histogram`); image thumbnails are `gimp_get_image_thumbnail`
 - [x] GEGL filter chain: list, list operations, config options, add, remove, visibility, properties, merge (`gimp_list_filters`, `gimp_list_filter_operations`, `gimp_get_filter_options`, `gimp_add_filter`, `gimp_remove_filter`, `gimp_set_filter_visibility`, `gimp_set_filter_properties`, `gimp_merge_filters`)
 - [ ] Filter opacity and blend mode (read-only in GIMP 3.2; the GI setters silently no-op)
-- [ ] Drawable shadow buffer operations (no shadow-buffer procedure in GIMP 3.2's PDB or GI)
+- [x] Drawable shadow buffer merge/free (`gimp_shadow_buffer`: `merge_shadow`/`free_shadow`; the buffer itself is a `Gegl.Buffer`, not a `GimpDrawable`, and `get_shadow_buffer()` always returns one)
 - [x] Paint tools via `gimp_paint`: paintbrush, pencil, eraser, airbrush, smudge, convolve (blur/sharpen), clone, heal (pressure, fade-out, hardness, clone type). GIMP 3.2 exposes no GI paint entry for ink, mypaint brush, dodge, or burn
 - [x] Read/write/edit selection masks and channels as drawables (mask and channel ids work with `gimp_get_pixel`, `gimp_set_pixel`, and `gimp_fill`; verified in the suite)
 
@@ -302,7 +303,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 681 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, component extraction and shadow buffers, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 691 checks)
 - [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -389,6 +390,7 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.color_is_out_of_gamut(color, space)` needs a Babl space, which comes from `Gimp.ColorProfile.get_space(intent)`; the tool reports both that and `color_is_out_of_self_gamut`. Paper/ink simulation stays unavailable.
 - `Gimp.context_get_stroke_method()`/`set_stroke_method()` take `Gimp.StrokeMethod` (LINE/PAINT_METHOD) and are folded into `gimp_paint_method`; the line style itself still has no getter in 3.2.
 - Rasterizing a text layer has no direct API: `Layer.new_from_drawable` and clipboard copy/paste both return another `TextLayer`. The tool inserts a transparent canvas-sized layer directly below the text and merges down, so the result is a plain layer at the text's stack position; a mask or link on the text layer is not carried over.
+- Shadow buffers: `gimp-drawable-merge-shadow`/`free-shadow` exist and `Drawable.get_shadow_buffer()` returns a `Gegl.Buffer` (always allocated, so its presence does not prove shadow data). The buffer is not a `GimpDrawable`, so `get_pixel` cannot read it. `gimp-drawable-extract-component` reduces the drawable **in place** to the greyscale of the chosen component, indexed by `Gimp.ChannelType` (RED=0…ALPHA=5).
 - Image units: `Image.set_unit()` returns `False` and leaves the unit unchanged for PIXEL (id 0) and PERCENT (id 65536); only INCH, MM, and POINT are image units. The GUI `Gimp.Unit` factory is `mm`, not `millimeter`. `Image.set_file()` accepts a path that does not exist and does not clear the dirty flag.
 - Palette exporters (`gimp-palette-export-*`) take `(run-mode, dirname GFile, filename string)` and export the **active context palette**, not an argument; `gimp_export_palette` activates the requested palette and restores the previous one. Built-in palettes refuse `set_columns()` with `False`. `Palette.get_colormap()` takes a Babl format object, so the tools use the entry list instead.
 - Brushes: `Gimp.Brush.new(name)` creates an editable *generated* brush, but built-in brushes also report `is_generated() == True` — editability is only proven by the setters returning `(False, 0.0)`/`False`. Shape uses `Gimp.BrushGeneratedShape` (CIRCLE/SQUARE/DIAMOND), spacing is an integer percent, and the other property setters return `(ok, value)` tuples.
@@ -399,7 +401,7 @@ These are not GIMP features, but they block reliable coverage.
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, the out-of-gamut probe, text rasterization, gradient segment editing, and brush property editing, and palette columns/export, and image status/component control are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, the out-of-gamut probe, text rasterization, gradient segment editing, and brush property editing, and palette columns/export, and image status/component control, and component extraction/shadow buffers are done).
 
 ## PDB coverage appendix
 

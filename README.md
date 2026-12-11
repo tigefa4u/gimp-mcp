@@ -324,6 +324,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_delete_palette` | Delete a palette resource |
 | `gimp_rename_resource` | Rename a palette/brush/gradient/pattern/font |
 | `gimp_delete_resource` | Delete a palette/brush/gradient/pattern/font |
+| `gimp_set_palette_columns` / `gimp_export_palette` | Palette display columns; write CSS/Java/PHP/Python/text |
 | `gimp_get_brush` / `gimp_set_brush` / `gimp_create_brush` | Inspect and edit generated brush shape, radius, spikes, hardness, aspect, angle, spacing |
 | `gimp_get_gradient_segments` / `gimp_set_gradient_segment` | Read and edit gradient segment positions, endpoint colours, colour model, blending |
 | `gimp_gradient_segment_op` | Segment-range ops: delete, flip, move, replicate, split, blend, redistribute, set enums |

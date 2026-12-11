@@ -254,6 +254,8 @@ class MCPServer:
             "palette_create": self._cmd_palette_create,
             "palette_rename": self._cmd_palette_rename,
             "palette_delete": self._cmd_palette_delete,
+            "palette_columns": self._cmd_set_palette_columns,
+            "palette_export": self._cmd_export_palette,
             "resource_rename": self._cmd_resource_rename,
             "resource_delete": self._cmd_resource_delete,
             "resource_refresh": self._cmd_resource_refresh,
@@ -4868,6 +4870,74 @@ class MCPServer:
         if not resource:
             return None, {"status": "error", "message": f"{key} {name!r} not found"}
         return resource, None
+
+    _PALETTE_EXPORTERS = {
+        "css": "gimp-palette-export-css",
+        "java": "gimp-palette-export-java",
+        "php": "gimp-palette-export-php",
+        "python": "gimp-palette-export-python",
+        "text": "gimp-palette-export-text",
+    }
+
+    def _cmd_set_palette_columns(self, params):
+        try:
+            palette = self._palette(params.get("palette"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if params.get("columns") is None:
+            return {"status": "error", "message": "Missing 'columns'"}
+        try:
+            columns = int(params["columns"])
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "columns must be an integer"}
+        if columns < 1:
+            return {"status": "error", "message": "columns must be positive"}
+        if not palette.set_columns(columns):
+            return {"status": "error",
+                    "message": f"Cannot set columns on palette {palette.get_name()!r} "
+                               "(built-in palettes are read-only)"}
+        return {"status": "success",
+                "result": {"name": palette.get_name(), "columns": palette.get_columns()}}
+
+    def _cmd_export_palette(self, params):
+        try:
+            palette = self._palette(params.get("palette"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        fmt = str(params.get("format", "") or "").lower()
+        if fmt not in self._PALETTE_EXPORTERS:
+            return {"status": "error",
+                    "message": f"Unknown palette format {fmt!r} "
+                               f"(use {', '.join(sorted(self._PALETTE_EXPORTERS))})"}
+        path = params.get("path")
+        if not isinstance(path, str) or not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        path = os.path.abspath(path)
+        directory = os.path.dirname(path)
+        if not os.path.isdir(directory):
+            return {"status": "error", "message": f"Directory does not exist: {directory}"}
+        if os.path.isdir(path):
+            return {"status": "error", "message": f"'{path}' is a directory"}
+        previous = Gimp.context_get_palette()
+        try:
+            if not Gimp.context_set_palette(palette):
+                return {"status": "error",
+                        "message": f"Could not activate palette {palette.get_name()!r}"}
+            try:
+                self._pdb_run(self._PALETTE_EXPORTERS[fmt],
+                              **{"run-mode": Gimp.RunMode.NONINTERACTIVE,
+                                 "dirname": Gio.File.new_for_path(directory),
+                                 "string": os.path.basename(path)})
+            except RuntimeError as e:
+                return {"status": "error", "message": f"Palette export failed: {e}"}
+        finally:
+            if previous is not None:
+                Gimp.context_set_palette(previous)
+        if not os.path.isfile(path):
+            return {"status": "error", "message": f"The exporter wrote no file at {path}"}
+        return {"status": "success",
+                "result": {"palette": palette.get_name(), "format": fmt, "path": path,
+                           "bytes": os.path.getsize(path)}}
 
     def _cmd_palette_create(self, params):
         name = params.get("name")

@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-264 first-class MCP tools. Every tool returns a JSON object; errors
+266 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -67,6 +67,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_execute_pdb`](#gimp-execute-pdb)
 - [`gimp_export_color_profile`](#gimp-export-color-profile)
 - [`gimp_export_image`](#gimp-export-image)
+- [`gimp_export_palette`](#gimp-export-palette)
 - [`gimp_export_path`](#gimp-export-path)
 - [`gimp_export_selection`](#gimp-export-selection)
 - [`gimp_extend_path_stroke`](#gimp-extend-path-stroke)
@@ -236,6 +237,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_mask_editing`](#gimp-set-mask-editing)
 - [`gimp_set_mask_visibility`](#gimp-set-mask-visibility)
 - [`gimp_set_metadata_tag`](#gimp-set-metadata-tag)
+- [`gimp_set_palette_columns`](#gimp-set-palette-columns)
 - [`gimp_set_palette_entry`](#gimp-set-palette-entry)
 - [`gimp_set_parasite`](#gimp-set-parasite)
 - [`gimp_set_pixel`](#gimp-set-pixel)
@@ -814,6 +816,17 @@ Export an image with explicit file-format options (PNG, JPEG, TIFF, WebP, PSD, P
 format: inferred from the path extension when omitted (jpg/tif/heic aliases accepted).
 options: format procedure properties, e.g. {"compression": 9} or {"quality": 95};
 use gimp_get_export_options to list valid names, types, and defaults.
+
+## gimp_export_palette
+
+```python
+gimp_export_palette(palette: str, format: str, path: str)
+```
+
+Write a palette as css/java/php/python/text to an absolute path.
+
+The exporter reads the *active* context palette, so the tool activates the
+requested palette and restores the previous one afterwards.
 
 ## gimp_export_path
 
@@ -2310,6 +2323,14 @@ gimp_set_metadata_tag(image_id: int, tag: str, value: str | int, kind: str = 'st
 ```
 
 Set an EXIF/IPTC/XMP tag on the image metadata (kind: string or long).
+
+## gimp_set_palette_columns
+
+```python
+gimp_set_palette_columns(palette: str, columns: int)
+```
+
+Set a palette's display column count (built-in palettes are read-only).
 
 ## gimp_set_palette_entry
 

@@ -2410,6 +2410,21 @@ def gimp_get_gradient_samples(gradient: str, num_samples: int = 16,
 
 
 @mcp.tool()
+def gimp_set_palette_columns(palette: str, columns: int) -> str:
+    """Set a palette's display column count (built-in palettes are read-only)."""
+    return execute_cmd("palette_columns", {"palette": palette, "columns": columns})
+
+
+@mcp.tool()
+def gimp_export_palette(palette: str, format: str, path: str) -> str:
+    """Write a palette as css/java/php/python/text to an absolute path.
+
+    The exporter reads the *active* context palette, so the tool activates the
+    requested palette and restores the previous one afterwards."""
+    return execute_cmd("palette_export", {"palette": palette, "format": format, "path": path})
+
+
+@mcp.tool()
 def gimp_create_palette(name: str) -> str:
     """Create an empty palette resource (GIMP suffixes a duplicate name)."""
     return execute_cmd("palette_create", {"name": name})

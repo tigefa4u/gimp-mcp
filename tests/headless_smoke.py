@@ -1017,6 +1017,33 @@ def test_palettes(bridge):
             "palette_get", palette="No Such Palette"))
         check("unknown entry refused", "Missing or invalid 'index'" in bridge.err(
             "palette_entry_set", palette=name, color="#FFFFFF"))
+
+        columns = bridge.ok("palette_columns", palette=name, columns=4)
+        check("palette columns set", columns["columns"] == 4, str(columns))
+        check("palette columns read back", bridge.ok("palette_get", palette=name)["columns"] == 4)
+        check("built-in palette columns refused", "read-only" in bridge.err(
+            "palette_columns", palette="Default", columns=4))
+
+        before = bridge.ok("context_get")["palette"]
+        export_dir = tempfile.mkdtemp()
+        css_path = os.path.join(export_dir, "palette.css")
+        exported = bridge.ok("palette_export", palette=name, format="css", path=css_path)
+        check("palette css exported", os.path.isfile(css_path) and exported["bytes"] > 0, str(exported))
+        with open(css_path, encoding="utf-8") as fh:
+            css = fh.read()
+        check("css carries entry name and colour", "renamed" in css and "rgb(255, 0, 0)" in css,
+              css[:80].replace("\n", " "))
+        py_path = os.path.join(export_dir, "palette.py")
+        bridge.ok("palette_export", palette=name, format="python", path=py_path)
+        check("python palette exported", os.path.isfile(py_path)
+              and "colors=" in open(py_path, encoding="utf-8").read())
+        check("context palette restored", bridge.ok("context_get")["palette"] == before,
+              f"{before} -> {bridge.ok('context_get')['palette']}")
+        check("unknown palette format refused", "Unknown palette format" in bridge.err(
+            "palette_export", palette=name, format="ini", path=os.path.join(export_dir, "x.ini")))
+        check("missing export directory refused", "Directory does not exist" in bridge.err(
+            "palette_export", palette=name, format="css",
+            path=os.path.join(export_dir, "nope", "x.css")))
     finally:
         bridge.ok("run_python", code=cleanup)
     check("test palette cleaned up", "Palette not found" in bridge.err("palette_get", palette=name))

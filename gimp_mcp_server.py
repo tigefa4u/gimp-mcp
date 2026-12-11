@@ -258,6 +258,7 @@ class MCPServer:
             "resource_delete": self._cmd_resource_delete,
             "resource_refresh": self._cmd_resource_refresh,
             "item_info": self._cmd_item_info,
+            "color_out_of_gamut": self._cmd_color_out_of_gamut,
             "layer_from_visible": self._cmd_layer_from_visible,
             "layer_from_drawable": self._cmd_layer_from_drawable,
             "layer_thumbnail": self._cmd_layer_thumbnail,
@@ -5984,6 +5985,74 @@ class MCPServer:
                 except Exception:
                     pass
         return {"status": "success", "result": info}
+
+    def _cmd_color_out_of_gamut(self, params):
+        try:
+            intent = self._color_intent(params.get("intent"))
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if params.get("color") is not None:
+            try:
+                color = self._parse_color(params["color"])
+            except ValueError as e:
+                return {"status": "error", "message": str(e)}
+            source = "explicit"
+            profile = None
+        elif params.get("image_id") is not None:
+            img, err = self._resolve_image(params)
+            if err:
+                return err
+            try:
+                x = float(params.get("x"))
+                y = float(params.get("y"))
+            except (TypeError, ValueError):
+                return {"status": "error", "message": "x and y must be numbers"}
+            if not 0.0 <= x < img.get_width() or not 0.0 <= y < img.get_height():
+                return {"status": "error",
+                        "message": f"({x}, {y}) is outside the image ({img.get_width()}x{img.get_height()})"}
+            drawables = list(img.get_selected_layers()) or list(img.get_layers()[:1])
+            if not drawables:
+                return {"status": "error", "message": "Image has no layers to sample from"}
+            try:
+                ok, color = img.pick_color(drawables, x, y, True, False, 0.0)
+            except Exception as e:
+                return {"status": "error", "message": f"pick_color failed: {e}"}
+            if not ok:
+                return {"status": "error", "message": "Could not pick a color at that position"}
+            profile = img.get_effective_color_profile()
+            source = "pixel"
+        else:
+            return {"status": "error", "message": "Provide 'color' or 'image_id' with x and y"}
+        if params.get("profile_path"):
+            path = os.path.abspath(os.path.expanduser(str(params["profile_path"])))
+            if not os.path.exists(path):
+                return {"status": "error", "message": f"File not found: {path}"}
+            try:
+                profile = Gimp.ColorProfile.new_from_file(Gio.File.new_for_path(path))
+            except Exception as e:
+                return {"status": "error", "message": f"Could not load profile: {e}"}
+            if profile is None:
+                return {"status": "error", "message": f"Unrecognised profile: {path}"}
+        if profile is None:
+            return {"status": "error",
+                    "message": "No profile to test against; pass 'profile_path' or sample an image"}
+        try:
+            space = profile.get_space(intent)
+            out_of_gamut = bool(Gimp.color_is_out_of_gamut(color, space))
+            self_gamut = bool(Gimp.color_is_out_of_self_gamut(color))
+        except Exception as e:
+            return {"status": "error", "message": f"Gamut check failed: {e}"}
+        return {
+            "status": "success",
+            "result": {
+                "color": self._serialize_val(color),
+                "profile": self._color_profile_info(profile),
+                "intent": self._enum_name(Gimp.ColorRenderingIntent(intent)),
+                "out_of_gamut": out_of_gamut,
+                "out_of_self_gamut": self_gamut,
+                "source": source,
+            },
+        }
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

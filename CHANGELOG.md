@@ -11,7 +11,7 @@ in `gimp_mcp_server.py` (`PLUGIN_VERSION`) and `gimp_mcp_client.py`
 ## [0.5.0] - 2026-12-10
 
 First consolidated release of the GIMP 3.2 automation surface: **252 typed MCP
-tools** over GIMP 3.2.8, with a 609-check headless integration suite.
+tools** over GIMP 3.2.8, with a 614-check headless integration suite.
 
 ### Added
 
@@ -40,7 +40,7 @@ tools** over GIMP 3.2.8, with a 609-check headless integration suite.
 - File formats: 60 exporters with typed options, 91 loaders, XCF save,
   export-selection, format MIME/extension metadata.
 - Metadata: comment, EXIF/IPTC/XMP tag read/edit, XML sidecar save/load,
-  colour profile assign/convert/export, soft-proof simulation.
+  colour profile assign/convert/export, soft-proof simulation, out-of-gamut probe.
 - Parasites, guides/grid/sample points, display present, progress, messages,
   help topics.
 - Infrastructure: typed error codes and tracebacks, configurable client timeout,

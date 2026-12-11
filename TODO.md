@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **254 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **255 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -65,7 +65,7 @@ vector_layer_new, vector_layer_get, vector_layer_set_fill,
 vector_layer_set_stroke, vector_layer_refresh, paint,
 progress, message, message_handler, display_present, help_topics,
 palette_create, palette_rename, palette_delete, resource_rename, resource_delete,
-resource_refresh, item_info,
+resource_refresh, item_info, color_out_of_gamut,
 layer_from_visible, layer_from_drawable, layer_thumbnail, layer_bounds,
 selection_translate, align_layer,
 paint_method, line_dash, transform_options, dynamics,
@@ -200,12 +200,12 @@ first-class tools.
 - [x] Indent, line spacing, letter spacing, language (`gimp_set_text_layout`)
 - [x] Hint style (`gimp_set_text_advanced`, `gimp_text_info` reports it)
 - [x] Antialias (`gimp_set_text_layout`)
-- [ ] Box mode
+- [ ] Box mode (no box-mode API in GIMP 3.2)
 - [x] Outline: color, width, antialias, cap, join, miter (`gimp_set_text_outline`)
 - [ ] Outline style/pattern (`set_outline_dash_offset` and `set_outline_direction` exist and are exposed, but not a dash pattern)
 - [ ] Rasterize a text layer — `Layer.new_from_drawable` returns another TextLayer; use `gimp_merge_down` or flatten instead
 - [x] Path from text (`gimp_path_from_text_layer`)
-- [ ] Text along a path
+- [ ] Text along a path (same limitation as the Paths section)
 
 ### 8. Context, tools, and resources
 
@@ -256,7 +256,8 @@ first-class tools.
 - [x] Attach/detach/list parasites on image/item/drawable (`gimp_set_parasite`, `gimp_get_parasite`, `gimp_list_parasites`, `gimp_delete_parasite`)
 - [x] Metadata read/save/load (`gimp_get_metadata`, `gimp_save_metadata`, `gimp_load_metadata`: tags, values, XML sidecar)
 - [x] Colour profile assign/convert (`gimp_set_color_profile`, `gimp_convert_color_profile`, `gimp_get_color_profile`, `gimp_export_color_profile`)
-- [ ] Simulate paper/ink and an out-of-gamut probe (`Gimp.color_is_out_of_gamut` needs a Babl space); simulation profile/intent/BPC are done
+- [x] Out-of-gamut probe (`gimp_color_out_of_gamut` builds the Babl space from `ColorProfile.get_space(intent)`)
+- [ ] Simulate paper/ink (no API in GIMP 3.2; simulation profile/intent/BPC are done)
 - [x] Dither matrix (`gimp_set_dither_matrix`) and precision conversion (`gimp_set_image_precision`)
 
 ### 12. Undo, display, progress, and UI
@@ -294,7 +295,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 609 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 614 checks)
 - [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -379,13 +380,14 @@ These are not GIMP features, but they block reliable coverage.
 - Client resilience has its own socket-level test (`tests/test_client_resilience.py`, `mise run test-client`): a fake bridge drops the first connection to prove the read-only retry and the no-retry rule for mutating commands. The fake server must close both the `makefile` handle and the socket, or the client waits for its timeout instead of seeing EOF.
 - Resource refresh uses the module-level `Gimp.brushes_refresh`/`patterns_refresh`/`gradients_refresh`/`palettes_refresh`/`fonts_refresh`/`dynamics_refresh` functions (there are no per-resource refresh methods).
 - `gimp_get_item_info` composes the shared item fields (type via the GI class name, parent, children, locks, colour tag, tattoo, parasites) for any item id; channels and paths need it because `layer_info`/`channel_info` are shape-specific. lock getters exist only on layers, so they are `getattr`-guarded.
+- `Gimp.color_is_out_of_gamut(color, space)` needs a Babl space, which comes from `Gimp.ColorProfile.get_space(intent)`; the tool reports both that and `color_is_out_of_self_gamut`. Paper/ink simulation stays unavailable.
 - The automated suite is headless only: it starts its own `--new-instance` GIMP, so display/UI behaviour is not covered.
 
 ## Suggested priority
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, and item info are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, and the out-of-gamut probe are done).
 
 ## PDB coverage appendix
 

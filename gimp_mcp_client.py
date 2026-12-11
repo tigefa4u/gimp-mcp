@@ -2351,6 +2351,25 @@ def gimp_get_item_info(item_id: int) -> str:
     return execute_cmd("item_info", {"item_id": item_id})
 
 @mcp.tool()
+def gimp_color_out_of_gamut(color: Optional[str] = None, image_id: Optional[int] = None,
+                            x: Optional[float] = None, y: Optional[float] = None,
+                            profile_path: Optional[str] = None,
+                            intent: str = "PERCEPTUAL") -> str:
+    """Check whether a colour (or image pixel) falls outside a profile's gamut."""
+    params = {"intent": intent}
+    if color is not None:
+        params["color"] = color
+    if image_id is not None:
+        params["image_id"] = image_id
+    if x is not None:
+        params["x"] = x
+    if y is not None:
+        params["y"] = y
+    if profile_path is not None:
+        params["profile_path"] = profile_path
+    return execute_cmd("color_out_of_gamut", params)
+
+@mcp.tool()
 def gimp_layer_from_visible(image_id: int, name: Optional[str] = None,
                             position: int = 0) -> str:
     """Create a layer from the image's visible projection (merged copy)."""

@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-254 first-class MCP tools. Every tool returns a JSON object; errors
+255 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -30,6 +30,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_clear_selection`](#gimp-clear-selection)
 - [`gimp_close_image`](#gimp-close-image)
 - [`gimp_color_balance`](#gimp-color-balance)
+- [`gimp_color_out_of_gamut`](#gimp-color-out-of-gamut)
 - [`gimp_colorize`](#gimp-colorize)
 - [`gimp_combine_masks`](#gimp-combine-masks)
 - [`gimp_context_restore`](#gimp-context-restore)
@@ -469,6 +470,14 @@ gimp_color_balance(layer_id: int, transfer_mode: str = 'MIDTONES', preserve_lumi
 ```
 
 Colour balance for shadows, midtones, or highlights.
+
+## gimp_color_out_of_gamut
+
+```python
+gimp_color_out_of_gamut(color: Optional[str] = None, image_id: Optional[int] = None, x: Optional[float] = None, y: Optional[float] = None, profile_path: Optional[str] = None, intent: str = 'PERCEPTUAL')
+```
+
+Check whether a colour (or image pixel) falls outside a profile's gamut.
 
 ## gimp_colorize
 

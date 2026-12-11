@@ -1337,6 +1337,18 @@ def test_color_profiles(bridge, workdir):
               and "Adobe" in loaded_profile["embedded"]["label"],
               str(loaded_profile["embedded"]))
         bridge.ok("close_image", image_id=loaded["image_id"])
+        gamut = bridge.ok("color_out_of_gamut", image_id=image_id, x=5.0, y=5.0)
+        check("sRGB colour is inside the sRGB gamut", gamut["out_of_gamut"] is False
+              and gamut["source"] == "pixel", str(gamut))
+        check("self-gamut probe runs", isinstance(gamut["out_of_self_gamut"], bool),
+              str(gamut["out_of_self_gamut"]))
+        explicit = bridge.ok("color_out_of_gamut", color="#00FF00", profile_path=adobe_path)
+        check("explicit colour uses the given profile", explicit["profile"] is not None
+              and "Adobe" in explicit["profile"]["label"], str(explicit["profile"]))
+        check("gamut profile file validated", "File not found" in bridge.err(
+            "color_out_of_gamut", color="#00FF00", profile_path="/nonexistent/x.icc"))
+        check("gamut colour validated", "Unrecognised color" in bridge.err(
+            "color_out_of_gamut", color="not-a-color"))
     finally:
         for path in (icc_path, os.path.join(workdir, "smoke-adobe.icc"),
                      os.path.join(workdir, "profiled.png")):

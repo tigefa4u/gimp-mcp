@@ -259,6 +259,7 @@ class MCPServer:
             "resource_refresh": self._cmd_resource_refresh,
             "item_info": self._cmd_item_info,
             "color_out_of_gamut": self._cmd_color_out_of_gamut,
+            "rasterize_text_layer": self._cmd_rasterize_text_layer,
             "layer_from_visible": self._cmd_layer_from_visible,
             "layer_from_drawable": self._cmd_layer_from_drawable,
             "layer_thumbnail": self._cmd_layer_thumbnail,
@@ -613,8 +614,8 @@ class MCPServer:
                     info[f"lock_{lock}"] = bool(getter())
                 except Exception:
                     pass
-        if hasattr(layer, "get_text"):
-            info["is_text"] = True
+        info["is_text"] = hasattr(layer, "get_text")
+        if info["is_text"]:
             info["text"] = layer.get_text()
         return info
 
@@ -6070,6 +6071,40 @@ class MCPServer:
                 "source": source,
             },
         }
+
+    def _cmd_rasterize_text_layer(self, params):
+        layer, err = self._layer_by_id(params.get("layer_id"))
+        if err:
+            return err
+        img = layer.get_image()
+        if not isinstance(layer, Gimp.TextLayer):
+            return {"status": "error", "message": f"Layer {layer.get_id()} is not a text layer"}
+        name = layer.get_name()
+        opacity = layer.get_opacity()
+        mode = layer.get_mode()
+        visible = layer.get_visible()
+        layers = img.get_layers()
+        index = next((i for i, item in enumerate(layers) if item.get_id() == layer.get_id()), None)
+        if index is None:
+            return {"status": "error", "message": "Could not locate the text layer in the stack"}
+        carrier = Gimp.Layer.new(img, "raster", img.get_width(), img.get_height(),
+                                 Gimp.ImageType.RGBA_IMAGE, opacity, mode)
+        if not carrier:
+            return {"status": "error", "message": "Could not create the raster carrier layer"}
+        carrier.set_visible(visible)
+        img.insert_layer(carrier, None, index + 1)
+        try:
+            merged = img.merge_down(layer, Gimp.MergeType.CLIP_TO_IMAGE)
+        except Exception as e:
+            return {"status": "error", "message": f"Rasterizing failed: {e}"}
+        if not merged:
+            return {"status": "error", "message": "Rasterizing produced no layer"}
+        merged.set_name(name)
+        Gimp.displays_flush()
+        info = self._layer_info(merged)
+        info["rasterized"] = True
+        info["replaced_layer_id"] = layer.get_id()
+        return {"status": "success", "result": info}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

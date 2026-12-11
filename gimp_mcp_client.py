@@ -2370,6 +2370,11 @@ def gimp_color_out_of_gamut(color: Optional[str] = None, image_id: Optional[int]
     return execute_cmd("color_out_of_gamut", params)
 
 @mcp.tool()
+def gimp_rasterize_text_layer(layer_id: int) -> str:
+    """Bake a text layer into a plain raster layer (glyphs only, canvas-sized)."""
+    return execute_cmd("rasterize_text_layer", {"layer_id": layer_id})
+
+@mcp.tool()
 def gimp_layer_from_visible(image_id: int, name: Optional[str] = None,
                             position: int = 0) -> str:
     """Create a layer from the image's visible projection (merged copy)."""

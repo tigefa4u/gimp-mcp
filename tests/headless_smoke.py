@@ -2303,6 +2303,32 @@ def test_item_info(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_rasterize_text(bridge):
+    section("rasterize text layer")
+    own = bridge.ok("image_new", width=80, height=40, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        text = bridge.ok("text_layer_new", image_id=image_id, text="Hi", size=24)
+        text_id = text["layer_id"]
+        baked = bridge.ok("rasterize_text_layer", layer_id=text_id)
+        check("text rasterized to a plain layer", baked["is_text"] is False
+              and baked["id"] != text_id, str(baked["type"] if "type" in baked else baked["id"]))
+        check("rasterized layer keeps the name", baked["name"] == "Hi", str(baked["name"]))
+        check("original text layer removed",
+              all(layer["id"] != text_id for layer in bridge.ok("layer_list", image_id=image_id)))
+        glyphs = 0
+        for x in range(2, 60, 4):
+            for y in range(2, 38, 4):
+                pixel = bridge.ok("get_pixel", layer_id=baked["id"], x=x, y=y)["color"]
+                if pixel[3] > 0.1:
+                    glyphs += 1
+        check("rasterized glyph pixels exist", glyphs > 0, str(glyphs))
+        check("non-text layer refused", "not a text layer" in bridge.err(
+            "rasterize_text_layer", layer_id=own["layer_id"]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2392,6 +2418,7 @@ def main():
         test_resource_refresh(bridge)
         test_masks_and_channels_as_drawables(bridge)
         test_item_info(bridge)
+        test_rasterize_text(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

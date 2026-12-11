@@ -812,6 +812,40 @@ def test_image_lifecycle(bridge, workdir):
         check("precision validated", "Unknown precision" in bridge.err(
             "image_set_precision", image_id=image_id, precision="QUAD"))
         bridge.ok("image_set_precision", image_id=image_id, precision="U8_NON_LINEAR")
+        info = bridge.ok("image_get", image_id=image_id)
+        check("image reports status", info["dirty"] is True and info["base_type_name"] == "RGB"
+              and info["unit"] == "inches", str({k: info[k] for k in ("dirty", "base_type_name", "unit")}))
+        check("image reports no file yet", info["xcf_file"] is None and info["file_path"] is None
+              and info["imported_file"] is None, str(info["xcf_file"]))
+        check("image components reported", set(info["components"]) >= {"RED", "GREEN", "BLUE"}
+              and info["components"]["RED"]["visible"] is True, str(info["components"]))
+        marked = bridge.ok("image_file_set", image_id=image_id, path="/tmp/gimp-mcp-mark.xcf")
+        check("image file marked", marked["file_path"] == "/tmp/gimp-mcp-mark.xcf", str(marked))
+        check("image file read back", bridge.ok("image_get", image_id=image_id)["file_path"]
+              == "/tmp/gimp-mcp-mark.xcf")
+        check("image file needs a path", "Missing 'path'" in bridge.err(
+            "image_file_set", image_id=image_id))
+        hidden = bridge.ok("image_component", image_id=image_id, component="RED", visible=False)
+        check("component visible toggled", hidden["visible"] is False, str(hidden))
+        check("component toggle read back",
+              bridge.ok("image_get", image_id=image_id)["components"]["RED"]["visible"] is False)
+        bridge.ok("image_component", image_id=image_id, component="RED", visible=True)
+        check("component needs a change", "Provide 'active'" in bridge.err(
+            "image_component", image_id=image_id, component="RED"))
+        check("unknown component refused", "Unknown component" in bridge.err(
+            "image_component", image_id=image_id, component="PINK", visible=False))
+        for target in ("layers", "paths", "channels"):
+            frozen = bridge.ok("image_frozen", image_id=image_id, target=target, frozen=True)
+            thawed = bridge.ok("image_frozen", image_id=image_id, target=target, frozen=False)
+            check(f"{target} freeze/thaw", frozen["frozen"] is True and thawed["frozen"] is False,
+                  str((frozen, thawed)))
+        check("unknown freeze target refused", "Unknown freeze target" in bridge.err(
+            "image_frozen", image_id=image_id, target="masks", frozen=True))
+        check("pixel unit is not an image unit", "not an image unit" in bridge.err(
+            "image_resolution_set", image_id=image_id, x=300, y=300, unit="PIXEL"))
+        mm = bridge.ok("image_resolution_set", image_id=image_id, x=300, y=300, unit="MM")
+        check("resolution unit applied", mm["unit"] == "millimeters", str(mm["unit"]))
+        bridge.ok("image_resolution_set", image_id=image_id, x=300, y=300, unit="INCH")
 
         thumbnail = bridge.ok("image_thumbnail", image_id=image_id, width=32, height=32)
         check("thumbnail rendered", 0 < thumbnail["width"] <= 32 and 0 < thumbnail["height"] <= 32, str(thumbnail["width"]))

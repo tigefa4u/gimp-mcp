@@ -754,6 +754,32 @@ def gimp_flatten_image(image_id: int) -> str:
 
 
 @mcp.tool()
+def gimp_set_image_file(image_id: int, path: str) -> str:
+    """Mark the image's file path (what Save uses); does not write anything."""
+    return execute_cmd("image_file_set", {"image_id": image_id, "path": path})
+
+
+@mcp.tool()
+def gimp_set_component(image_id: int, component: str,
+                       active: Optional[bool] = None,
+                       visible: Optional[bool] = None) -> str:
+    """Toggle an image component (RED/GREEN/BLUE/GRAY/INDEXED/ALPHA) active or visible."""
+    params = {"image_id": image_id, "component": component}
+    if active is not None:
+        params["active"] = active
+    if visible is not None:
+        params["visible"] = visible
+    return execute_cmd("image_component", params)
+
+
+@mcp.tool()
+def gimp_set_frozen(image_id: int, target: str, frozen: bool = True) -> str:
+    """Freeze/thaw the layer, path, or channel list so bulk edits render once."""
+    return execute_cmd("image_frozen", {"image_id": image_id, "target": target,
+                                        "frozen": frozen})
+
+
+@mcp.tool()
 def gimp_close_image(image_id: int) -> str:
     """Close an image without saving, deleting the displays this server created for it.
     Fails for tabs the user opened, which GIMP 3 does not let a plug-in close.

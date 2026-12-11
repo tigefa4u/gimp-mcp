@@ -173,6 +173,9 @@ class MCPServer:
             "status": self._cmd_ping,
             "image_list": self._cmd_image_list,
             "image_get": self._cmd_image_get,
+            "image_file_set": self._cmd_set_image_file,
+            "image_component": self._cmd_set_component,
+            "image_frozen": self._cmd_set_frozen,
             "image_new": self._cmd_image_new,
             "layer_list": self._cmd_layer_list,
             "layer_new": self._cmd_layer_new,
@@ -514,6 +517,20 @@ class MCPServer:
         channels = [self._channel_info(channel) for channel in img.get_channels()]
         paths = [self._path_info(path) for path in img.get_paths()]
 
+        def path_of(file_obj):
+            return file_obj.get_path() if file_obj else None
+
+        components = {}
+        for name in ("RED", "GREEN", "BLUE", "GRAY", "INDEXED", "ALPHA"):
+            channel_type = getattr(Gimp.ChannelType, name)
+            try:
+                components[name] = {
+                    "active": bool(img.get_component_active(channel_type)),
+                    "visible": bool(img.get_component_visible(channel_type)),
+                }
+            except Exception:
+                pass
+
         return {
             "status": "success",
             "result": {
@@ -522,14 +539,81 @@ class MCPServer:
                 "width": img.get_width(),
                 "height": img.get_height(),
                 "file_path": file_path,
+                "xcf_file": path_of(img.get_xcf_file()),
+                "imported_file": path_of(img.get_imported_file()),
+                "exported_file": path_of(img.get_exported_file()),
+                "dirty": bool(img.is_dirty()),
                 "base_type": int(img.get_base_type()),
+                "base_type_name": self._enum_name(img.get_base_type()),
                 "precision": int(img.get_precision()),
+                "precision_name": self._enum_name(img.get_precision()),
+                "unit": img.get_unit().get_name(),
+                "resolution": self._image_resolution(img),
+                "components": components,
                 "layers": layers,
                 "channels": channels,
                 "paths": paths,
                 "default_new_layer_mode": self._enum_name(img.get_default_new_layer_mode()),
             }
         }
+
+    def _cmd_set_image_file(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        path = params.get("path")
+        if not isinstance(path, str) or not path:
+            return {"status": "error", "message": "Missing 'path'"}
+        ok = img.set_file(Gio.File.new_for_path(os.path.abspath(path)))
+        if not ok:
+            return {"status": "error", "message": f"Could not set the image file to {path!r}"}
+        current = img.get_file()
+        return {"status": "success",
+                "result": {"file_path": current.get_path() if current else None,
+                           "dirty": bool(img.is_dirty())}}
+
+    def _cmd_set_component(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        name = params.get("component")
+        if not isinstance(name, str) or not name:
+            return {"status": "error", "message": "Missing 'component'"}
+        try:
+            channel_type = self._context_enum(name, Gimp.ChannelType, "component")
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        active = params.get("active")
+        visible = params.get("visible")
+        if active is None and visible is None:
+            return {"status": "error", "message": "Provide 'active' and/or 'visible'"}
+        if active is not None:
+            img.set_component_active(channel_type, bool(active))
+        if visible is not None:
+            img.set_component_visible(channel_type, bool(visible))
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"component": str(name).upper(),
+                           "active": bool(img.get_component_active(channel_type)),
+                           "visible": bool(img.get_component_visible(channel_type))}}
+
+    def _cmd_set_frozen(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        target = str(params.get("target", "") or "").lower()
+        actions = {"layers": ("freeze_layers", "thaw_layers"),
+                   "paths": ("freeze_paths", "thaw_paths"),
+                   "channels": ("freeze_channels", "thaw_channels")}
+        if target not in actions:
+            return {"status": "error",
+                    "message": f"Unknown freeze target {target!r} (use {', '.join(actions)})"}
+        if "frozen" not in params:
+            return {"status": "error", "message": "Missing 'frozen'"}
+        frozen = bool(params["frozen"])
+        ok = getattr(img, actions[target][0 if frozen else 1])()
+        return {"status": "success", "result": {"target": target, "frozen": frozen,
+                                                "changed": bool(ok)}}
 
     def _cmd_image_new(self, params):
         width = int(params.get("width", 800))
@@ -1115,7 +1199,7 @@ class MCPServer:
     _UNIT_FACTORIES = {
         "PIXEL": "pixel", "PIXELS": "pixel", "PX": "pixel",
         "INCH": "inch", "INCHES": "inch",
-        "MM": "millimeter", "MILLIMETER": "millimeter",
+        "MM": "mm", "MILLIMETER": "mm", "MILLIMETERS": "mm",
         "POINT": "point", "POINTS": "point",
         "PERCENT": "percent",
     }
@@ -2612,6 +2696,14 @@ class MCPServer:
         img.set_resolution(xresolution, yresolution)
         if unit is not None:
             img.set_unit(unit)
+            # set_unit() returns False and leaves the previous unit in place for
+            # pixel/percent units, so only a readback proves the change.
+            applied = img.get_unit()
+            if applied.get_id() != unit.get_id():
+                return {"status": "error",
+                        "message": f"Image units accept INCH, MM, or POINT; "
+                                   f"{unit.get_name()!r} is not an image unit "
+                                   f"(resolution numbers were applied, unit is {applied.get_name()!r})"}
         Gimp.displays_flush()
         return {"status": "success", "result": self._image_resolution(img)}
 

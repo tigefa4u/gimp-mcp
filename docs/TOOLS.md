@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-266 first-class MCP tools. Every tool returns a JSON object; errors
+269 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -217,13 +217,16 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_channel_properties`](#gimp-set-channel-properties)
 - [`gimp_set_color_profile`](#gimp-set-color-profile)
 - [`gimp_set_colors`](#gimp-set-colors)
+- [`gimp_set_component`](#gimp-set-component)
 - [`gimp_set_dither_matrix`](#gimp-set-dither-matrix)
 - [`gimp_set_filter_properties`](#gimp-set-filter-properties)
 - [`gimp_set_filter_visibility`](#gimp-set-filter-visibility)
+- [`gimp_set_frozen`](#gimp-set-frozen)
 - [`gimp_set_gradient_segment`](#gimp-set-gradient-segment)
 - [`gimp_set_grid`](#gimp-set-grid)
 - [`gimp_set_group_expanded`](#gimp-set-group-expanded)
 - [`gimp_set_image_comment`](#gimp-set-image-comment)
+- [`gimp_set_image_file`](#gimp-set-image-file)
 - [`gimp_set_image_precision`](#gimp-set-image-precision)
 - [`gimp_set_image_resolution`](#gimp-set-image-resolution)
 - [`gimp_set_interpolation`](#gimp-set-interpolation)
@@ -2150,6 +2153,14 @@ gimp_set_colors(foreground: Any = None, background: Any = None)
 
 Set the context foreground and/or background color (name, '#rrggbb', or [r, g, b(, a)]).
 
+## gimp_set_component
+
+```python
+gimp_set_component(image_id: int, component: str, active: Optional[bool] = None, visible: Optional[bool] = None)
+```
+
+Toggle an image component (RED/GREEN/BLUE/GRAY/INDEXED/ALPHA) active or visible.
+
 ## gimp_set_dither_matrix
 
 ```python
@@ -2173,6 +2184,14 @@ gimp_set_filter_visibility(layer_id: int, filter_id: int, visible: bool = True)
 ```
 
 Enable or bypass a single filter.
+
+## gimp_set_frozen
+
+```python
+gimp_set_frozen(image_id: int, target: str, frozen: bool = True)
+```
+
+Freeze/thaw the layer, path, or channel list so bulk edits render once.
 
 ## gimp_set_gradient_segment
 
@@ -2205,6 +2224,14 @@ gimp_set_image_comment(image_id: int, comment: str = '')
 ```
 
 Set the image comment; an empty string clears it.
+
+## gimp_set_image_file
+
+```python
+gimp_set_image_file(image_id: int, path: str)
+```
+
+Mark the image's file path (what Save uses); does not write anything.
 
 ## gimp_set_image_precision
 

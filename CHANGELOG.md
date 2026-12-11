@@ -11,7 +11,7 @@ in `gimp_mcp_server.py` (`PLUGIN_VERSION`) and `gimp_mcp_client.py`
 ## [0.5.0] - 2026-12-10
 
 First consolidated release of the GIMP 3.2 automation surface: **252 typed MCP
-tools** over GIMP 3.2.8, with a 665-check headless integration suite.
+tools** over GIMP 3.2.8, with a 681-check headless integration suite.
 
 ### Added
 

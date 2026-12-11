@@ -2227,6 +2227,34 @@ def test_resource_refresh(bridge):
         "resource_refresh", kind="bogus"))
 
 
+def test_masks_and_channels_as_drawables(bridge):
+    section("selection masks and channels as drawables")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        mask = bridge.ok("layer_add_mask", layer_id=layer_id, mask_type="WHITE")
+        bridge.ok("set_pixel", layer_id=mask["mask_id"], x=3, y=3, color="#000000")
+        pixel = bridge.ok("get_pixel", layer_id=mask["mask_id"], x=3, y=3)["color"]
+        check("mask pixel write/read", max(pixel[:3]) < 0.01, str(pixel))
+        bridge.ok("fill", layer_id=mask["mask_id"], color="#808080")
+        pixel = bridge.ok("get_pixel", layer_id=mask["mask_id"], x=3, y=3)["color"]
+        check("mask fill applies", abs(pixel[0] - 0.2157) < 0.01, str([round(v, 3) for v in pixel]))
+
+        channel = bridge.ok("create_channel", image_id=image_id, name="drawable-channel",
+                            width=10, height=10)
+        bridge.ok("set_pixel", layer_id=channel["id"], x=2, y=2, color="#FFFFFF")
+        pixel = bridge.ok("get_pixel", layer_id=channel["id"], x=2, y=2)["color"]
+        check("channel pixel write/read", min(pixel[:3]) > 0.99, str(pixel))
+        bridge.ok("fill", layer_id=channel["id"], color="#FF0000")
+        pixel = bridge.ok("get_pixel", layer_id=channel["id"], x=2, y=2)["color"]
+        check("channel fill applies", pixel[0] > 0.2 and pixel[0] < 0.25,
+              str([round(v, 3) for v in pixel]))
+        info = bridge.ok("channel_info", channel_id=channel["id"])
+        check("edited channel still reported", info["id"] == channel["id"], str(info["id"]))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2314,6 +2342,7 @@ def main():
         test_metadata_editing(bridge, workdir)
         test_guide_move_and_mask_access(bridge)
         test_resource_refresh(bridge)
+        test_masks_and_channels_as_drawables(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

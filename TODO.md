@@ -151,9 +151,9 @@ first-class tools.
 - [x] Get/set pixel and histogram statistics (`gimp_get_pixel`, `gimp_set_pixel`, `gimp_histogram`); image thumbnails are `gimp_get_image_thumbnail`
 - [x] GEGL filter chain: list, list operations, config options, add, remove, visibility, properties, merge (`gimp_list_filters`, `gimp_list_filter_operations`, `gimp_get_filter_options`, `gimp_add_filter`, `gimp_remove_filter`, `gimp_set_filter_visibility`, `gimp_set_filter_properties`, `gimp_merge_filters`)
 - [ ] Filter opacity and blend mode (read-only in GIMP 3.2; the GI setters silently no-op)
-- [ ] Drawable shadow buffer operations
+- [ ] Drawable shadow buffer operations (no shadow-buffer procedure in GIMP 3.2's PDB or GI)
 - [x] Paint tools via `gimp_paint`: paintbrush, pencil, eraser, airbrush, smudge, convolve (blur/sharpen), clone, heal (pressure, fade-out, hardness, clone type). GIMP 3.2 exposes no GI paint entry for ink, mypaint brush, dodge, or burn
-- [ ] Read/write/edit selection masks and channels as drawables
+- [x] Read/write/edit selection masks and channels as drawables (mask and channel ids work with `gimp_get_pixel`, `gimp_set_pixel`, and `gimp_fill`; verified in the suite)
 
 ### 4. Selections
 
@@ -166,7 +166,7 @@ first-class tools.
 - [ ] Selection to path; path to selection
 - [x] Translate the selection (`gimp_translate_selection`); its bounds are reported by the selection tools and by the translate result
 - [x] Select item alpha / channel content (`gimp-image-select-item` via `gimp_channel_to_selection`)
-- [ ] Selection editor / interactive selection control
+- [ ] Selection editor / interactive selection control (interactive UI only; no scriptable editor)
 - [x] Save/restore the context state used by selection (`gimp_context_save`/`gimp_context_restore` cover feather, feather radius, threshold, antialias, and sample merged)
 
 ### 5. Channels
@@ -185,7 +185,7 @@ first-class tools.
 - [x] Stroke geometry: control points and length (`gimp_get_path_info`)
 - [x] Translate/scale/rotate/flip/reverse strokes (`gimp_translate_path_stroke`, `gimp_scale_path_stroke`, `gimp_rotate_path_stroke`, `gimp_flip_path_stroke`, `gimp_reverse_path_stroke`)
 - [x] Path from text layer (`gimp_path_from_text_layer`)
-- [ ] Text along path
+- [ ] Text along path (no API: `gimp-path-new-from-text-layer` converts text to a path, not text on a path)
 - [ ] Selection to path — not exposed by GIMP 3.2 (no `Image` method, no PDB procedure)
 - [x] Path to selection (`gimp_path_to_selection`; only closed strokes contribute a region)
 - [x] Stroke path with the paint tool (`gimp_stroke_path`)
@@ -290,12 +290,12 @@ These are not GIMP features, but they block reliable coverage.
 - [ ] Complete return serialization: colors, files, objects, and object arrays are decoded; primitive PDB arrays (`GimpDoubleArray`/`GimpInt32Array`) cannot be decoded through GI and are now returned as `{type: GBoxed, undecodable: true, hint}` so `gimp_call_method` can be used instead
 - [ ] Context isolation for every tool: `gimp_context_save`/`gimp_context_restore` provide the mechanism, but tools do not snapshot/restore automatically
 - [x] Display tracking for `gimp_close_image` (ids recorded when the server creates a display, deleted before the image)
-- [ ] Cancellation/progress for long-running PDB and Python calls
+- [ ] Cancellation/progress for long-running PDB and Python calls (blocked: GIMP executes commands synchronously in its main loop and exposes no interrupt)
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 596 checks)
-- [ ] GUI smoke test in the automated suite (the isolated instance runs headless)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 601 checks)
+- [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
 - [x] Installer/version checks (`install.py` probes gimp/gimp-3.2/gimp-3.0/gimp-2.10 and refuses GIMP 2.x)

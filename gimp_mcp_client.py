@@ -1114,13 +1114,30 @@ def gimp_get_text_info(layer_id: int) -> str:
 
 
 @mcp.tool()
-def gimp_set_text_layout(layer_id: int, line_spacing: Optional[float] = None,
-                         letter_spacing: Optional[float] = None, indent: Optional[float] = None,
-                         language: Optional[str] = None, antialias: Optional[bool] = None) -> str:
-    """Adjust text layout: line spacing, letter spacing, indent, language, antialiasing."""
+def gimp_set_text_markup(layer_id: int, markup: str) -> str:
+    """Set Pango markup on a text layer (replaces plain text; gimp_set_text clears it)."""
+    return execute_cmd("text_set_markup", {"layer_id": layer_id, "markup": markup})
+
+
+@mcp.tool()
+def gimp_set_text_layout(layer_id: int,
+                         line_spacing: Optional[float] = None,
+                         letter_spacing: Optional[float] = None,
+                         indent: Optional[float] = None,
+                         language: Optional[str] = None,
+                         antialias: Optional[bool] = None,
+                         kerning: Optional[bool] = None,
+                         base_direction: Optional[str] = None,
+                         box_width: Optional[float] = None,
+                         box_height: Optional[float] = None) -> str:
+    """Adjust text layout: spacing, indent, language, antialias, kerning, direction, and box size.
+
+    base_direction accepts LTR/RTL/TTB_*; box_width+box_height resize the text box."""
     params = {"layer_id": layer_id}
     for key, value in (("line_spacing", line_spacing), ("letter_spacing", letter_spacing),
-                       ("indent", indent), ("language", language), ("antialias", antialias)):
+                       ("indent", indent), ("language", language), ("antialias", antialias),
+                       ("kerning", kerning), ("base_direction", base_direction),
+                       ("box_width", box_width), ("box_height", box_height)):
         if value is not None:
             params[key] = value
     return execute_cmd("text_set_layout", params)

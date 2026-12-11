@@ -310,6 +310,7 @@ class MCPServer:
             "text_set_justification": self._cmd_text_set_justification,
             "text_info": self._cmd_text_info,
             "text_set_layout": self._cmd_text_set_layout,
+            "text_set_markup": self._cmd_text_set_markup,
             "text_set_outline": self._cmd_text_set_outline,
             "list_fonts": self._cmd_list_fonts,
             "get_colors": self._cmd_get_colors,
@@ -1298,6 +1299,10 @@ class MCPServer:
             "image_id": img.get_id(),
             "name": layer.get_name(),
             "text": layer.get_text(),
+            "markup": layer.get_markup() if hasattr(layer, "get_markup") else None,
+            "kerning": layer.get_kerning() if hasattr(layer, "get_kerning") else None,
+            "base_direction": self._enum_name(layer.get_base_direction())
+            if hasattr(layer, "get_base_direction") else None,
             "font": layer.get_font().get_name() if layer.get_font() else None,
             "font_size": size,
             "unit": unit.get_name() if unit is not None and hasattr(unit, "get_name") else None,
@@ -1326,6 +1331,22 @@ class MCPServer:
         if not isinstance(text, str):
             return {"status": "error", "message": "Missing 'text'"}
         layer.set_text(text)
+        Gimp.displays_flush()
+        return {"status": "success", "result": self._text_info(layer, layer.get_image())}
+
+    def _cmd_text_set_markup(self, params):
+        layer, err = self._text_layer(params.get("layer_id"))
+        if err:
+            return err
+        markup = params.get("markup")
+        if not isinstance(markup, str) or not markup:
+            return {"status": "error", "message": "Missing or empty 'markup'"}
+        try:
+            ok = layer.set_markup(markup)
+        except Exception as e:
+            return {"status": "error", "message": f"Could not set markup: {e}"}
+        if not ok:
+            return {"status": "error", "message": "GIMP rejected the markup"}
         Gimp.displays_flush()
         return {"status": "success", "result": self._text_info(layer, layer.get_image())}
 
@@ -3365,10 +3386,30 @@ class MCPServer:
             if params.get("antialias") is not None:
                 layer.set_antialias(bool(params["antialias"]))
                 changed["antialias"] = bool(params["antialias"])
+            if params.get("kerning") is not None:
+                layer.set_kerning(bool(params["kerning"]))
+                changed["kerning"] = bool(params["kerning"])
+            if params.get("base_direction") is not None:
+                direction = self._context_enum(params["base_direction"], Gimp.TextDirection,
+                                               "base direction")
+                layer.set_base_direction(direction)
+                changed["base_direction"] = self._enum_name(direction)
+            if params.get("box_width") is not None or params.get("box_height") is not None:
+                if params.get("box_width") is None or params.get("box_height") is None:
+                    raise ValueError("box_width and box_height must be given together")
+                width = float(params["box_width"])
+                height = float(params["box_height"])
+                if width <= 0 or height <= 0:
+                    raise ValueError("box_size must be positive")
+                if not layer.resize(width, height):
+                    return {"status": "error", "message": "Could not resize the text box"}
+                changed["box_size"] = [layer.get_width(), layer.get_height()]
         except (TypeError, ValueError) as e:
             return {"status": "error", "message": str(e)}
         if not changed:
-            return {"status": "error", "message": "Provide line_spacing, letter_spacing, indent, language, or antialias"}
+            return {"status": "error",
+                    "message": "Provide line_spacing, letter_spacing, indent, language, antialias, "
+                               "kerning, base_direction, or box_width/box_height"}
         Gimp.displays_flush()
         result = self._text_info(layer, layer.get_image())
         result["changed"] = changed

@@ -170,6 +170,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_set_text_color` | Set a text layer's fill color |
 | `gimp_set_text_justification` | Align text: LEFT, CENTER, RIGHT, FILL |
 | `gimp_set_text_layout` | Line spacing, letter spacing, indent, language, antialias |
+| `gimp_set_text_markup` | Set Pango markup (bold/italic spans) on a text layer |
 | `gimp_set_text_outline` | Outline colour, width, antialias, caps, joins, miter |
 | `gimp_get_text_info` | Report text, font, size, unit, color, justification, layout, outline, bounds |
 | `gimp_list_fonts` | List font identifiers, optionally filtered |

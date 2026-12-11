@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-272 first-class MCP tools. Every tool returns a JSON object; errors
+273 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -258,6 +258,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_text_font`](#gimp-set-text-font)
 - [`gimp_set_text_justification`](#gimp-set-text-justification)
 - [`gimp_set_text_layout`](#gimp-set-text-layout)
+- [`gimp_set_text_markup`](#gimp-set-text-markup)
 - [`gimp_set_text_outline`](#gimp-set-text-outline)
 - [`gimp_set_undo_enabled`](#gimp-set-undo-enabled)
 - [`gimp_set_undo_frozen`](#gimp-set-undo-frozen)
@@ -2493,10 +2494,20 @@ Set text alignment: LEFT, CENTER, RIGHT, or FILL.
 ## gimp_set_text_layout
 
 ```python
-gimp_set_text_layout(layer_id: int, line_spacing: Optional[float] = None, letter_spacing: Optional[float] = None, indent: Optional[float] = None, language: Optional[str] = None, antialias: Optional[bool] = None)
+gimp_set_text_layout(layer_id: int, line_spacing: Optional[float] = None, letter_spacing: Optional[float] = None, indent: Optional[float] = None, language: Optional[str] = None, antialias: Optional[bool] = None, kerning: Optional[bool] = None, base_direction: Optional[str] = None, box_width: Optional[float] = None, box_height: Optional[float] = None)
 ```
 
-Adjust text layout: line spacing, letter spacing, indent, language, antialiasing.
+Adjust text layout: spacing, indent, language, antialias, kerning, direction, and box size.
+
+base_direction accepts LTR/RTL/TTB_*; box_width+box_height resize the text box.
+
+## gimp_set_text_markup
+
+```python
+gimp_set_text_markup(layer_id: int, markup: str)
+```
+
+Set Pango markup on a text layer (replaces plain text; gimp_set_text clears it).
 
 ## gimp_set_text_outline
 

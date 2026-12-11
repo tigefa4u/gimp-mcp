@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **272 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **273 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -21,7 +21,7 @@ group_create, group_insert_layer, group_set_expanded, group_merge,
 copy, cut, paste, paste_as_new_image,
 buffer_copy, buffer_paste, buffer_list, buffer_rename, buffer_delete,
 text_layer_new, text_set, text_set_font, text_set_color,
-text_set_justification, text_set_layout, text_set_outline, text_info, list_fonts,
+text_set_justification, text_set_layout, text_set_markup, text_set_outline, text_info, list_fonts,
 get_colors, set_colors, swap_colors, reset_colors,
 invert, desaturate, brightness_contrast, colorize, posterize, threshold,
 levels_stretch, extract_component, shadow_buffer,
@@ -204,10 +204,11 @@ first-class tools.
 - [x] Set/get font, font size and unit (`gimp_set_text_font`, `gimp_get_text_info`)
 - [x] Text color and justification (`gimp_set_text_color`, `gimp_set_text_justification`)
 - [x] Font listing (`gimp_list_fonts`)
-- [x] Indent, line spacing, letter spacing, language (`gimp_set_text_layout`)
+- [x] Indent, line spacing, letter spacing, language, kerning, base direction, and text box (`gimp_set_text_layout`; box_width+box_height resize the text box)
+- [x] Pango markup (`gimp_set_text_markup`; replaces plain text, and `gimp_set_text` clears the markup)
 - [x] Hint style (`gimp_set_text_advanced`, `gimp_text_info` reports it)
 - [x] Antialias (`gimp_set_text_layout`)
-- [ ] Box mode (no box-mode API in GIMP 3.2)
+- [x] Box mode via `gimp_set_text_layout(box_width, box_height)` (`TextLayer.resize`; both dimensions required)
 - [x] Outline: color, width, antialias, cap, join, miter (`gimp_set_text_outline`)
 - [ ] Outline style/pattern (`set_outline_dash_offset` and `set_outline_direction` exist and are exposed, but not a dash pattern)
 - [x] Rasterize a text layer (`gimp_rasterize_text_layer`: merges the text into a new transparent canvas-sized layer below it; `Layer.new_from_drawable` and clipboard paste both keep the TextLayer type)
@@ -303,7 +304,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, component extraction and shadow buffers, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 691 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, gradient segments, brush properties, palette columns and export, image status and components, component extraction and shadow buffers, text markup/kerning/box, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 701 checks)
 - [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -390,6 +391,7 @@ These are not GIMP features, but they block reliable coverage.
 - `Gimp.color_is_out_of_gamut(color, space)` needs a Babl space, which comes from `Gimp.ColorProfile.get_space(intent)`; the tool reports both that and `color_is_out_of_self_gamut`. Paper/ink simulation stays unavailable.
 - `Gimp.context_get_stroke_method()`/`set_stroke_method()` take `Gimp.StrokeMethod` (LINE/PAINT_METHOD) and are folded into `gimp_paint_method`; the line style itself still has no getter in 3.2.
 - Rasterizing a text layer has no direct API: `Layer.new_from_drawable` and clipboard copy/paste both return another `TextLayer`. The tool inserts a transparent canvas-sized layer directly below the text and merges down, so the result is a plain layer at the text's stack position; a mask or link on the text layer is not carried over.
+- Text markup and plain text are mutually exclusive: `set_markup()` makes `get_text()` return `None`, while `set_text()` clears the markup. `get_markup()` wraps the string in `<markup>…</markup>`. Base direction uses `Gimp.TextDirection` (LTR/RTL/TTB_*), not a TextBaseDirection type. `TextLayer.resize(w, h)` sets the box but a zero dimension keeps the current box, so both dimensions are required.
 - Shadow buffers: `gimp-drawable-merge-shadow`/`free-shadow` exist and `Drawable.get_shadow_buffer()` returns a `Gegl.Buffer` (always allocated, so its presence does not prove shadow data). The buffer is not a `GimpDrawable`, so `get_pixel` cannot read it. `gimp-drawable-extract-component` reduces the drawable **in place** to the greyscale of the chosen component, indexed by `Gimp.ChannelType` (RED=0…ALPHA=5).
 - Image units: `Image.set_unit()` returns `False` and leaves the unit unchanged for PIXEL (id 0) and PERCENT (id 65536); only INCH, MM, and POINT are image units. The GUI `Gimp.Unit` factory is `mm`, not `millimeter`. `Image.set_file()` accepts a path that does not exist and does not clear the dirty flag.
 - Palette exporters (`gimp-palette-export-*`) take `(run-mode, dirname GFile, filename string)` and export the **active context palette**, not an argument; `gimp_export_palette` activates the requested palette and restores the previous one. Built-in palettes refuse `set_columns()` with `False`. `Palette.get_colormap()` takes a Babl format object, so the tools use the entry list instead.
@@ -401,7 +403,7 @@ These are not GIMP features, but they block reliable coverage.
 
 1. **P0**: complete except PDB array *arguments*, which GIMP 3.2's GI cannot construct (use `gimp_call_method`); undo/redo has no PDB entry either.
 2. **P1**: complete (layer groups, locks, clipboard/buffers, parasites, colour profiles, export-selection, MIME mapping).
-3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, the out-of-gamut probe, text rasterization, gradient segment editing, and brush property editing, and palette columns/export, and image status/component control, and component extraction/shadow buffers are done).
+3. **P2**: interactive popups and plugin examples (link layers, floating selections, colour adjustments, pixels, paint fills, vector layers, paint tools, the progress/message/help surface, palette/resource management, layer helpers, context options, item transforms, selection helpers, text extras, layer modes, context save/restore, metadata IO/editing, guide move, mask access, colour-managed export, resource refresh, item info, the out-of-gamut probe, text rasterization, gradient segment editing, and brush property editing, and palette columns/export, and image status/component control, component extraction/shadow buffers, and text markup/kerning/box are done).
 
 ## PDB coverage appendix
 

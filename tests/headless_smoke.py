@@ -2529,6 +2529,40 @@ def test_extract_and_levels(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_text_extras(bridge):
+    section("text markup, direction, box")
+    own = bridge.ok("image_new", width=200, height=100)
+    image_id = own["image_id"]
+    try:
+        text = bridge.ok("text_layer_new", image_id=image_id, text="Hello world", size=24)
+        layer_id = text["layer_id"]
+        upper = bridge.ok("text_set_layout", layer_id=layer_id, kerning=True,
+                          base_direction="RTL")
+        check("kerning set", upper["kerning"] is True, str(upper.get("kerning")))
+        check("base direction set", upper["base_direction"] == "RTL", str(upper.get("base_direction")))
+        boxed = bridge.ok("text_set_layout", layer_id=layer_id, box_width=120, box_height=40)
+        check("text box applied", boxed["changed"].get("box_size") == [120, 40], str(boxed.get("changed")))
+        check("box size read back", (bridge.ok("text_info", layer_id=layer_id)["width"],
+                                     bridge.ok("text_info", layer_id=layer_id)["height"]) == (120, 40))
+        check("box needs both dimensions", "together" in bridge.err(
+            "text_set_layout", layer_id=layer_id, box_width=50))
+        check("box size validated", "must be positive" in bridge.err(
+            "text_set_layout", layer_id=layer_id, box_width=10, box_height=0))
+        check("bad direction refused", "Unknown base direction" in bridge.err(
+            "text_set_layout", layer_id=layer_id, base_direction="DIAGONAL"))
+
+        marked = bridge.ok("text_set_markup", layer_id=layer_id,
+                           markup="<b>Hello</b> <i>world</i>")
+        check("markup applied", "<b>Hello</b>" in (marked["markup"] or ""), str(marked["markup"]))
+        plain = bridge.ok("text_set", layer_id=layer_id, text="plain again")
+        check("plain text clears markup", plain["markup"] is None and plain["text"] == "plain again",
+              str((plain["text"], plain["markup"])))
+        check("empty markup refused", "Missing or empty 'markup'" in bridge.err(
+            "text_set_markup", layer_id=layer_id, markup=""))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2622,6 +2656,7 @@ def main():
         test_gradient_segments(bridge)
         test_brush_properties(bridge)
         test_extract_and_levels(bridge)
+        test_text_extras(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

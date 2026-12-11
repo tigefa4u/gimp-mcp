@@ -2255,6 +2255,36 @@ def test_masks_and_channels_as_drawables(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_item_info(bridge):
+    section("generic item info")
+    own = bridge.ok("image_new", width=20, height=20, fill_type="WHITE")
+    image_id, layer_id = own["image_id"], own["layer_id"]
+    try:
+        bridge.ok("parasite_set", layer_id=layer_id, name="item-info-par", data="x")
+        bridge.ok("layer_set_locks", layer_id=layer_id, lock_alpha=True)
+        info = bridge.ok("item_info", item_id=layer_id)
+        check("layer item info", info["type"] == "Layer" and info["id"] == layer_id
+              and info["parent_id"] is None, str(info))
+        check("locks reported", info["lock_alpha"] is True and info["lock_content"] is False,
+              str({k: v for k, v in info.items() if k.startswith("lock_")}))
+        check("parasites reported", info["parasites"] == ["item-info-par"], str(info["parasites"]))
+        check("colour tag reported", info["color_tag"] == "NONE", str(info.get("color_tag")))
+
+        channel = bridge.ok("create_channel", image_id=image_id, name="info-channel",
+                            width=5, height=5)
+        channel_info = bridge.ok("item_info", item_id=channel["id"])
+        check("channel item info", channel_info["type"] == "Channel"
+              and channel_info["name"] == "info-channel", str(channel_info["type"]))
+        path = bridge.ok("path_create", image_id=image_id, name="info-path")
+        path_info = bridge.ok("item_info", item_id=path["id"])
+        check("path item info", path_info["type"] == "Path"
+              and path_info["name"] == "info-path", str(path_info["type"]))
+        check("unknown item refused", "not found" in bridge.err("item_info", item_id=999999))
+        check("missing id refused", "Missing 'item_id'" in bridge.err("item_info"))
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2343,6 +2373,7 @@ def main():
         test_guide_move_and_mask_access(bridge)
         test_resource_refresh(bridge)
         test_masks_and_channels_as_drawables(bridge)
+        test_item_info(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

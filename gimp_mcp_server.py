@@ -257,6 +257,7 @@ class MCPServer:
             "resource_rename": self._cmd_resource_rename,
             "resource_delete": self._cmd_resource_delete,
             "resource_refresh": self._cmd_resource_refresh,
+            "item_info": self._cmd_item_info,
             "layer_from_visible": self._cmd_layer_from_visible,
             "layer_from_drawable": self._cmd_layer_from_drawable,
             "layer_thumbnail": self._cmd_layer_thumbnail,
@@ -5928,6 +5929,61 @@ class MCPServer:
         except Exception as e:
             return {"status": "error", "message": f"Could not refresh {key}: {e}"}
         return {"status": "success", "result": {"kind": key, "refreshed": ok}}
+
+    def _cmd_item_info(self, params):
+        item_id = params.get("item_id")
+        if item_id is None:
+            item_id = params.get("layer_id")
+        if item_id is None:
+            return {"status": "error", "message": "Missing 'item_id'"}
+        try:
+            item = Gimp.Item.get_by_id(int(item_id))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": f"Invalid item_id: {item_id!r}"}
+        if not item:
+            return {"status": "error", "message": f"Item {item_id} not found"}
+        info = {
+            "id": item.get_id(),
+            "name": item.get_name(),
+            "type": item.__class__.__name__,
+            "visible": item.get_visible(),
+        }
+        image = item.get_image()
+        info["image_id"] = image.get_id() if image else None
+        parent = item.get_parent()
+        info["parent_id"] = parent.get_id() if parent is not None else None
+        if hasattr(item, "get_children"):
+            try:
+                info["children"] = [child.get_id() for child in item.get_children()]
+            except Exception:
+                pass
+        for lock in ("alpha", "content", "position", "visibility"):
+            getter = getattr(item, f"get_lock_{lock}", None)
+            if getter is not None:
+                try:
+                    info[f"lock_{lock}"] = bool(getter())
+                except Exception:
+                    pass
+        for field, getter in (("color_tag", "get_color_tag"), ("tattoo", "get_tattoo")):
+            method = getattr(item, getter, None)
+            if method is not None:
+                try:
+                    value = method()
+                    info[field] = self._enum_name(value) if field == "color_tag" else value
+                except Exception:
+                    pass
+        try:
+            info["parasites"] = list(item.get_parasite_list() or [])
+        except Exception:
+            info["parasites"] = []
+        for field, getter in (("width", "get_width"), ("height", "get_height")):
+            method = getattr(item, getter, None)
+            if method is not None:
+                try:
+                    info[field] = method()
+                except Exception:
+                    pass
+        return {"status": "success", "result": info}
 
     def _cmd_select_polygon(self, params):
         image_id = params.get("image_id")

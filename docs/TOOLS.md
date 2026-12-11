@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-253 first-class MCP tools. Every tool returns a JSON object; errors
+254 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -88,6 +88,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_get_image_metadata`](#gimp-get-image-metadata)
 - [`gimp_get_image_resolution`](#gimp-get-image-resolution)
 - [`gimp_get_image_thumbnail`](#gimp-get-image-thumbnail)
+- [`gimp_get_item_info`](#gimp-get-item-info)
 - [`gimp_get_layer_bounds`](#gimp-get-layer-bounds)
 - [`gimp_get_layer_mask`](#gimp-get-layer-mask)
 - [`gimp_get_layer_thumbnail`](#gimp-get-layer-thumbnail)
@@ -985,6 +986,14 @@ gimp_get_image_thumbnail(image_id: int, width: int = 128, height: int = 128, alp
 
 Render a thumbnail as base64 PNG data with its dimensions.
 alpha: KEEP_ALPHA, LARGE_CHECKS, or SMALL_CHECKS (checkerboard for transparency).
+
+## gimp_get_item_info
+
+```python
+gimp_get_item_info(item_id: int)
+```
+
+Report any item's type, parent, children, locks, colour tag, tattoo, parasites.
 
 ## gimp_get_layer_bounds
 

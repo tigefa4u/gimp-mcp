@@ -324,6 +324,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_rename_resource` | Rename a palette/brush/gradient/pattern/font |
 | `gimp_delete_resource` | Delete a palette/brush/gradient/pattern/font |
 | `gimp_refresh_resources` | Rescan brush/pattern/gradient/palette/font/dynamics resources |
+| `gimp_get_item_info` | Type, parent, children, locks, colour tag, tattoo, parasites of any item |
 | `gimp_layer_from_visible` | Create a layer from the visible projection |
 | `gimp_layer_from_drawable` | Copy a drawable into a new layer |
 | `gimp_get_layer_thumbnail` | Render a layer thumbnail as base64 PNG |

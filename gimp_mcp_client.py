@@ -2346,6 +2346,11 @@ def gimp_refresh_resources(kind: Optional[str] = None) -> str:
     return execute_cmd("resource_refresh", {"kind": kind})
 
 @mcp.tool()
+def gimp_get_item_info(item_id: int) -> str:
+    """Report any item's type, parent, children, locks, colour tag, tattoo, parasites."""
+    return execute_cmd("item_info", {"item_id": item_id})
+
+@mcp.tool()
 def gimp_layer_from_visible(image_id: int, name: Optional[str] = None,
                             position: int = 0) -> str:
     """Create a layer from the image's visible projection (merged copy)."""

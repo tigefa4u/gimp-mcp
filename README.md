@@ -17,6 +17,7 @@
   - [2. Run the MCP Client / Bridge](#2-run-the-mcp-client--bridge)
   - [3. Configure in Your AI / MCP Client](#3-configure-in-your-ai--mcp-client)
 - [Available MCP Tools](#available-mcp-tools)
+- [Agent skill](#agent-skill)
 - [Architecture](#architecture)
 - [Contributing](#contributing)
 - [License](#license)
@@ -390,6 +391,22 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_refresh_display` | Force GIMP to redraw and flush display changes to screen |
 
 ---
+
+## Agent skill
+
+The repository is an installable [agent skill](https://www.skills.sh/docs) — the
+instructions live in `skills/gimp-mcp/SKILL.md`, which the CLI discovers through
+the standard `skills/<name>/SKILL.md` layout:
+
+```bash
+npx skills add tigefa4u/gimp-mcp            # pick agents/skills interactively
+npx skills add tigefa4u/gimp-mcp --skill gimp-mcp -a claude-code
+```
+
+The skill covers the install/start sequence, the tool families, the
+`execute_pdb`/`call_method`/`run_python` escape hatches, and the API's linear
+colour and selection pitfalls. It installs instructions only; GIMP and the
+plug-in still come from the steps above.
 
 ## Architecture
 

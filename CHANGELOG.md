@@ -15,6 +15,9 @@ closing gaps found by auditing the 1,031 PDB procedures.
 
 ### Added
 
+- Agent skill (`skills/gimp-mcp/SKILL.md`) so the repository installs with
+  `npx skills add tigefa4u/gimp-mcp`; README documents the command.
+
 - GitHub Actions workflow on `ubuntu-26.04` installing GIMP 3.2.8 from
   `ppa:ubuntuhandbook1/gimp-3` (the 26.04 archive has 3.2.2) and running the
   headless suite plus the client-resilience tests.

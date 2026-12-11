@@ -1,6 +1,6 @@
 # gimp-mcp TODO
 
-Status as of GIMP 3.2.8: **256 first-class MCP tools** and **1,031 PDB procedures**.
+Status as of GIMP 3.2.8: **257 first-class MCP tools** and **1,031 PDB procedures**.
 Everything below is **not yet a first-class tool**. Many gaps are already reachable
 through `gimp_execute_pdb` or `gimp_run_python`, subject to the limitations in
 [Infrastructure](#infrastructure) and [Known limitations](#known-limitations).
@@ -39,7 +39,7 @@ palette_get, palette_entry_add, palette_entry_set, palette_entry_delete,
 set_sample_options, set_interpolation, set_line_options, set_brush_options,
 image_resolution_get, image_resolution_set, image_resize_to_layers,
 image_convert_mode, image_set_precision, image_thumbnail,
-undo_group_start, undo_group_end, undo_enable,
+undo_group_start, undo_group_end, undo_enable, undo_frozen,
 selected_layers_get, selected_layers_set,
 list_load_formats, load_layer, load_layers, save_xcf,
 image_file_get, image_metadata_get, image_comment_set,
@@ -106,7 +106,7 @@ first-class tools.
 - [x] Exported-file lookup (`gimp_get_image_file`)
 - [x] Parasites: attach/read/list/detach on images and items (`gimp_set_parasite`, `gimp_get_parasite`, `gimp_list_parasites`, `gimp_delete_parasite`; data as text, signed byte list, or base64)
 - [x] Image thumbnails as base64 PNG (`gimp_get_image_thumbnail`, GdkPixbuf)
-- [x] Undo groups and undo enable/disable (`gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_enabled`)
+- [x] Undo groups, enable/disable, and freeze/thaw (`gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_enabled`, `gimp_set_undo_frozen`; freeze nests, thaw balances)
 - [ ] Redo — GIMP 3 has no undo/redo PDB procedure
 - [x] Selected layers getters/setters (`gimp_get_selected_layers`, `gimp_set_selected_layers`)
 - [x] Selected channel/path/drawable getters and channel/path setters (`gimp_get_selected_items`, `gimp_set_selected_items`; layers have their own tools)
@@ -262,7 +262,7 @@ first-class tools.
 
 ### 12. Undo, display, progress, and UI
 
-- [x] Undo enable/disable and undo groups (`gimp_set_undo_enabled`, `gimp_undo_group_start`, `gimp_undo_group_end`); redo has no PDB procedure and undo freeze/thaw is not exposed
+- [x] Undo enable/disable, undo groups, and undo freeze/thaw (`gimp_set_undo_enabled`, `gimp_undo_group_start`, `gimp_undo_group_end`, `gimp_set_undo_frozen`; `Image.undo_freeze`/`undo_thaw` work, redo has no PDB procedure)
 - [x] Display present (`gimp_present_display`); displays are created/deleted by `gimp_create_image`/`gimp_open_file` and `gimp_close_image`, and the window handle is not exposed
 - [x] Progress init/update/pulse/text/end (`gimp_progress`); there is no user-facing cancel in GI and the progress window handle is not exposed
 - [x] Message handler get/set and message display (`gimp_message`, `gimp_message_handler`)
@@ -295,7 +295,7 @@ These are not GIMP features, but they block reliable coverage.
 - [x] Plugin crash detection and reconnect: a dropped connection raises a coded `ConnectionError`; read-only commands retry once, mutating commands never retry (tested by `tests/test_client_resilience.py`, `mise run test-client`)
 - [x] Structured error codes and tracebacks (`code`: INVALID_REQUEST, UNKNOWN_COMMAND, TIMEOUT, TOOL_ERROR, INTERNAL_ERROR with `error_type`/`traceback`)
 - [x] Timeout policy documented (`README.md` Timeouts: server 60s main-loop guard, client 90s default with `GIMP_MCP_TIMEOUT`, no retry on timeout)
-- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 622 checks)
+- [x] Automated tests: headless integration, selections, crop, text, colour operations, channels, paths, guides/grid/sample points, context/resources, image lifecycle, file loading/XCF/metadata, GEGL filter chains, text layout/outline, palette entries, stroke transforms, layer groups and locks, clipboard and named buffers, parasites, colour profiles and soft proofing, export-selection and format metadata, link layers and floating selections, colour adjustments and pixel access, paint fills, vector layers, paint tools, progress/messages/help, palette and resource management, layer helpers and alignment, context options, item transforms, selection helpers and dithering, text extras and channel attributes, layer modes and colour picking, context save/restore and selected items, metadata IO and tag editing, guide move and mask access, error codes and timeouts, client resilience, primitive-array return flags, resource arguments and refresh, mask/channel drawable edits, generic item info, out-of-gamut probe, stroke method, text rasterization, undo freeze, version/changelog, colour-managed export, file formats, invalid inputs (`tests/headless_smoke.py`, `mise run test`, 624 checks)
 - [ ] GUI smoke test in the automated suite (out of scope: a GUI instance would spawn windows on the user's desktop; display behaviour stays manually verified)
 - [x] Regression test for the context-feather leak; the `Gimp.Vector2` crash is avoided by construction (flat arrays only) and cannot be exercised without killing the plug-in
 - [x] Tool reference documentation (`docs/TOOLS.md`, generated by `tools/generate_tool_reference.py` from the client docstrings; limitations stay in this file and the README)
@@ -338,7 +338,7 @@ These are not GIMP features, but they block reliable coverage.
 - `gimp_export_image` (format procedures) does not update the image's file/exported paths; `gimp_save_image` (Gimp.file_save) sets both, and `gimp_get_image_file` reports them.
 - `Gimp.MetadataColorspace` exposes `.name` but no `.value_nick`; enum formatting falls back to `.name`.
 - `Gimp.Drawable.get_pixel()` reads the **unfiltered** drawable: GEGL filter stacks only affect the visible projection, so verify them by exporting (PNG) rather than sampling the drawable.
-- Filter opacity and blend mode are read-only in GIMP 3.2: `gimp-drawable-filter-set-opacity` does not exist and `DrawableFilter.set_opacity()` leaves the value at 1.0, so no opacity tool is exposed.
+- Filter opacity and blend mode are read-only in GIMP 3.2, measured: `DrawableFilter.set_opacity(0.4)` reads back 1.0 and `set_blend_mode(3)` keeps `LayerMode.REPLACE`; there is no `gimp-drawable-filter-set-opacity`, so no opacity/blend tool is exposed.
 - `gimp_get_filter_options` probes a temporary 1x1 image to read a filter's config defaults, because a `GimpDrawableFilterConfig` can only be created for an attached drawable.
 - Text outline width requires a unit (`set_outline_width(width, unit)`), and the enabled state is the `Gimp.TextOutline` enum (NONE/STROKE_ONLY/STROKE_FILL), not a boolean.
 - Rasterizing a text layer is not directly supported: `Gimp.Layer.new_from_drawable()` returns another `TextLayer`, so merge it down (`gimp_merge_down`) or flatten the image to bake the glyphs.

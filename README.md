@@ -220,6 +220,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_get_image_thumbnail` | Base64 PNG thumbnail with dimensions |
 | `gimp_undo_group_start` / `gimp_undo_group_end` | Collapse edits into one undo step |
 | `gimp_set_undo_enabled` | Enable/disable the image undo stack |
+| `gimp_set_undo_frozen` | Freeze/thaw undo recording (nestable) |
 | `gimp_get_selected_layers` / `gimp_set_selected_layers` | Read or set the layer selection |
 | `gimp_list_load_formats` | List the 91 file loaders |
 | `gimp_load_layer` / `gimp_load_layers` | Load a file as one layer / all its layers |

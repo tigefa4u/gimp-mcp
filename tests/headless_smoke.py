@@ -830,6 +830,8 @@ def test_image_lifecycle(bridge, workdir):
         check("undo group closed", bridge.ok("undo_group_end", image_id=image_id)["ended"] is True)
         check("undo disabled", bridge.ok("undo_enable", image_id=image_id, enabled=False)["undo_enabled"] is False)
         check("undo re-enabled", bridge.ok("undo_enable", image_id=image_id, enabled=True)["undo_enabled"] is True)
+        check("undo frozen", bridge.ok("undo_frozen", image_id=image_id, frozen=True)["frozen"] is True)
+        check("undo thawed", bridge.ok("undo_frozen", image_id=image_id, frozen=False)["frozen"] is False)
 
         second = bridge.ok("layer_new", image_id=image_id, name="second", width=20, height=20)["layer_id"]
         selected = bridge.ok("selected_layers_set", image_id=image_id, layer_ids=[second])

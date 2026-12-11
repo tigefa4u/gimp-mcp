@@ -371,6 +371,7 @@ class MCPServer:
             "undo_group_start": self._cmd_undo_group_start,
             "undo_group_end": self._cmd_undo_group_end,
             "undo_enable": self._cmd_set_undo_enabled,
+            "undo_frozen": self._cmd_set_undo_frozen,
             "selected_layers_get": self._cmd_get_selected_layers,
             "selected_layers_set": self._cmd_set_selected_layers,
             "list_load_formats": self._cmd_list_load_formats,
@@ -2775,6 +2776,20 @@ class MCPServer:
         return {
             "status": "success",
             "result": {"undo_enabled": bool(img.undo_is_enabled())},
+        }
+
+    def _cmd_set_undo_frozen(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if "frozen" not in params:
+            return {"status": "error", "message": "Missing 'frozen'"}
+        frozen = bool(params["frozen"])
+        ok = img.undo_freeze() if frozen else img.undo_thaw()
+        return {
+            "status": "success",
+            "result": {"frozen": frozen, "changed": bool(ok),
+                       "undo_enabled": bool(img.undo_is_enabled())},
         }
 
     def _cmd_get_selected_layers(self, params):

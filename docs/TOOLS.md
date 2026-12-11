@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-256 first-class MCP tools. Every tool returns a JSON object; errors
+257 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -246,6 +246,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_text_layout`](#gimp-set-text-layout)
 - [`gimp_set_text_outline`](#gimp-set-text-outline)
 - [`gimp_set_undo_enabled`](#gimp-set-undo-enabled)
+- [`gimp_set_undo_frozen`](#gimp-set-undo-frozen)
 - [`gimp_set_vector_fill`](#gimp-set-vector-fill)
 - [`gimp_set_vector_stroke`](#gimp-set-vector-stroke)
 - [`gimp_shadows_highlights`](#gimp-shadows-highlights)
@@ -2380,6 +2381,14 @@ gimp_set_undo_enabled(image_id: int, enabled: bool = True)
 ```
 
 Enable or disable the image's undo stack (disable for bulk scripted edits).
+
+## gimp_set_undo_frozen
+
+```python
+gimp_set_undo_frozen(image_id: int, frozen: bool = True)
+```
+
+Freeze (stop recording) or thaw the image undo stack; nests with balanced calls.
 
 ## gimp_set_vector_fill
 

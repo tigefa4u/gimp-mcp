@@ -1648,6 +1648,12 @@ def gimp_set_undo_enabled(image_id: int, enabled: bool = True) -> str:
 
 
 @mcp.tool()
+def gimp_set_undo_frozen(image_id: int, frozen: bool = True) -> str:
+    """Freeze (stop recording) or thaw the image undo stack; nests with balanced calls."""
+    return execute_cmd("undo_frozen", {"image_id": image_id, "frozen": frozen})
+
+
+@mcp.tool()
 def gimp_get_selected_layers(image_id: int) -> str:
     """List the image's selected layers."""
     return execute_cmd("selected_layers_get", {"image_id": image_id})

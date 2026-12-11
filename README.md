@@ -210,6 +210,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_get_grid` / `gimp_set_grid` | Read or set grid style, spacing, offset, and colors |
 | `gimp_add_sample_point` / `gimp_list_sample_points` / `gimp_get_sample_point` / `gimp_delete_sample_point` | Manage colour sample points |
 | `gimp_get_context` / `gimp_reset_context` | Snapshot or reset the whole paint context |
+| `gimp_set_context_options` / `gimp_context_stack` | Opacity, feather, metrics, gradient fill options; push/pop context stack |
 | `gimp_set_resource` | Select a brush, pattern, gradient, palette, font, or dynamics |
 | `gimp_list_resources` | List resource names, filterable |
 | `gimp_set_sample_options` | Sampling threshold, merged, criterion, transparency |

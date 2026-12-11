@@ -2702,6 +2702,50 @@ def test_copy_visible_and_pick(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_context_options(bridge):
+    section("context options and stack")
+    before = bridge.ok("context_get")
+    try:
+        changed = bridge.ok("context_options", opacity=80, antialias=True, feather=True,
+                            feather_radius_x=3, feather_radius_y=4,
+                            distance_metric="MANHATTAN", diagonal_neighbors=True,
+                            gradient_repeat_mode="TRIANGULAR", gradient_reverse=True,
+                            gradient_blend_space="CIE_LAB", line_width_unit="MM")
+        check("context opacity applied", abs(changed["context"]["opacity"] - 80) < 1e-6,
+              str(changed["context"]["opacity"]))
+        check("feather applied", changed["context"]["feather"] is True
+              and abs(changed["context"]["feather_radius"] - 3) < 1e-6
+              and abs(changed["context"]["feather_radius_y"] - 4) < 1e-6, str(changed["context"]))
+        check("distance metric applied", changed["context"]["distance_metric"] == "MANHATTAN",
+              str(changed["context"]["distance_metric"]))
+        check("diagonal neighbours applied", changed["context"]["diagonal_neighbors"] is True)
+        check("gradient repeat applied", changed["context"]["gradient_repeat_mode"] == "TRIANGULAR",
+              str(changed["context"]["gradient_repeat_mode"]))
+        check("gradient reverse applied", changed["context"]["gradient_reverse"] is True)
+        check("gradient blend space applied", changed["context"]["gradient_blend_space"] == "CIE_LAB",
+              str(changed["context"]["gradient_blend_space"]))
+        check("line width unit applied", changed["context"]["line_width_unit"] == "millimeters",
+              str(changed["context"]["line_width_unit"]))
+        check("opacity range validated", "0-100" in bridge.err("context_options", opacity=150))
+        check("bad metric refused", "Unknown distance metric" in bridge.err(
+            "context_options", distance_metric="TAXI"))
+        check("empty options refused", "at least one context option" in bridge.err("context_options"))
+
+        bridge.ok("context_stack", action="push")
+        bridge.ok("context_options", opacity=40)
+        popped = bridge.ok("context_stack", action="pop")
+        check("context stack restored opacity", abs(popped["context"]["opacity"] - 80) < 1e-6,
+              str(popped["context"]["opacity"]))
+        check("unknown stack action refused", "Unknown context stack action" in bridge.err(
+            "context_stack", action="swap"))
+    finally:
+        bridge.ok("context_options", opacity=before["opacity"], feather=False,
+                  feather_radius=before["feather_radius"], distance_metric="EUCLIDEAN",
+                  diagonal_neighbors=False, gradient_repeat_mode="NONE",
+                  gradient_reverse=False, gradient_blend_space="RGB_PERCEPTUAL",
+                  line_width_unit="INCH")
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2800,6 +2844,7 @@ def main():
         test_buffer_and_image_palette(bridge)
         test_image_policies(bridge)
         test_copy_visible_and_pick(bridge)
+        test_context_options(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

@@ -373,6 +373,8 @@ class MCPServer:
             "sample_delete": self._cmd_sample_delete,
             "context_get": self._cmd_context_get,
             "context_reset": self._cmd_context_reset,
+            "context_options": self._cmd_set_context_options,
+            "context_stack": self._cmd_context_stack,
             "set_resource": self._cmd_set_resource,
             "gradient_segments": self._cmd_gradient_segments,
             "set_gradient_segment": self._cmd_set_gradient_segment,
@@ -2691,7 +2693,88 @@ class MCPServer:
             "antialias": Gimp.context_get_antialias(),
             "feather": Gimp.context_get_feather(),
             "feather_radius": Gimp.context_get_feather_radius()[1],
+            "feather_radius_y": Gimp.context_get_feather_radius()[2],
+            "opacity": Gimp.context_get_opacity(),
+            "distance_metric": self._enum_name(Gimp.context_get_distance_metric()),
+            "diagonal_neighbors": Gimp.context_get_diagonal_neighbors(),
+            "gradient_repeat_mode": self._enum_name(Gimp.context_get_gradient_repeat_mode()),
+            "gradient_reverse": Gimp.context_get_gradient_reverse(),
+            "gradient_blend_space": self._enum_name(Gimp.context_get_gradient_blend_color_space()),
+            "line_width_unit": Gimp.context_get_line_width_unit().get_name(),
         }
+
+    def _cmd_set_context_options(self, params):
+        changed = {}
+        try:
+            if params.get("opacity") is not None:
+                opacity = float(params["opacity"])
+                if not 0.0 <= opacity <= 100.0:
+                    return {"status": "error", "message": "opacity must be in 0-100"}
+                Gimp.context_set_opacity(opacity)
+                changed["opacity"] = Gimp.context_get_opacity()
+            if params.get("antialias") is not None:
+                Gimp.context_set_antialias(bool(params["antialias"]))
+                changed["antialias"] = Gimp.context_get_antialias()
+            if params.get("feather") is not None:
+                Gimp.context_set_feather(bool(params["feather"]))
+                changed["feather"] = Gimp.context_get_feather()
+            if params.get("feather_radius") is not None:
+                radius = float(params["feather_radius"])
+                if radius < 0:
+                    return {"status": "error", "message": "feather_radius must not be negative"}
+                Gimp.context_set_feather_radius(radius, radius)
+                changed["feather_radius"] = radius
+            if params.get("feather_radius_x") is not None or params.get("feather_radius_y") is not None:
+                radius_x = float(params.get("feather_radius_x",
+                                           params.get("feather_radius_y", 0.0)))
+                radius_y = float(params.get("feather_radius_y",
+                                           params.get("feather_radius_x", 0.0)))
+                if radius_x < 0 or radius_y < 0:
+                    return {"status": "error", "message": "feather radius must not be negative"}
+                Gimp.context_set_feather_radius(radius_x, radius_y)
+                changed["feather_radius"] = [radius_x, radius_y]
+            if params.get("distance_metric") is not None:
+                metric = self._context_enum(params["distance_metric"], Gegl.DistanceMetric,
+                                            "distance metric")
+                Gimp.context_set_distance_metric(metric)
+                changed["distance_metric"] = self._enum_name(Gimp.context_get_distance_metric())
+            if params.get("diagonal_neighbors") is not None:
+                Gimp.context_set_diagonal_neighbors(bool(params["diagonal_neighbors"]))
+                changed["diagonal_neighbors"] = Gimp.context_get_diagonal_neighbors()
+            if params.get("gradient_repeat_mode") is not None:
+                repeat = self._context_enum(params["gradient_repeat_mode"], Gimp.RepeatMode,
+                                            "gradient repeat mode")
+                Gimp.context_set_gradient_repeat_mode(repeat)
+                changed["gradient_repeat_mode"] = self._enum_name(
+                    Gimp.context_get_gradient_repeat_mode())
+            if params.get("gradient_reverse") is not None:
+                Gimp.context_set_gradient_reverse(bool(params["gradient_reverse"]))
+                changed["gradient_reverse"] = Gimp.context_get_gradient_reverse()
+            if params.get("gradient_blend_space") is not None:
+                space = self._context_enum(params["gradient_blend_space"],
+                                           Gimp.GradientBlendColorSpace, "gradient blend space")
+                Gimp.context_set_gradient_blend_color_space(space)
+                changed["gradient_blend_space"] = self._enum_name(
+                    Gimp.context_get_gradient_blend_color_space())
+            if params.get("line_width_unit") is not None:
+                unit = self._unit(params["line_width_unit"])
+                Gimp.context_set_line_width_unit(unit)
+                changed["line_width_unit"] = Gimp.context_get_line_width_unit().get_name()
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if not changed:
+            return {"status": "error", "message": "Provide at least one context option"}
+        return {"status": "success",
+                "result": {"changed": changed, "context": self._context_snapshot()}}
+
+    def _cmd_context_stack(self, params):
+        action = str(params.get("action", "") or "").lower()
+        if action not in ("push", "pop"):
+            return {"status": "error", "message": f"Unknown context stack action {action!r} (use push or pop)"}
+        ok = Gimp.context_push() if action == "push" else Gimp.context_pop()
+        return {"status": "success",
+                "result": {"action": action, "changed": bool(ok),
+                           "context": self._context_snapshot()}}
 
     def _cmd_context_get(self, params):
         return {"status": "success", "result": self._context_snapshot()}

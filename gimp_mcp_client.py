@@ -1622,6 +1622,42 @@ def gimp_get_context() -> str:
 
 
 @mcp.tool()
+def gimp_set_context_options(opacity: Optional[float] = None,
+                             antialias: Optional[bool] = None,
+                             feather: Optional[bool] = None,
+                             feather_radius: Optional[float] = None,
+                             feather_radius_x: Optional[float] = None,
+                             feather_radius_y: Optional[float] = None,
+                             distance_metric: Optional[str] = None,
+                             diagonal_neighbors: Optional[bool] = None,
+                             gradient_repeat_mode: Optional[str] = None,
+                             gradient_reverse: Optional[bool] = None,
+                             gradient_blend_space: Optional[str] = None,
+                             line_width_unit: Optional[str] = None) -> str:
+    """Set painting context knobs: opacity, antialias, feather, metrics, gradient fill options."""
+    params = {}
+    for key, value in (("opacity", opacity), ("antialias", antialias), ("feather", feather),
+                       ("feather_radius", feather_radius),
+                       ("feather_radius_x", feather_radius_x),
+                       ("feather_radius_y", feather_radius_y),
+                       ("distance_metric", distance_metric),
+                       ("diagonal_neighbors", diagonal_neighbors),
+                       ("gradient_repeat_mode", gradient_repeat_mode),
+                       ("gradient_reverse", gradient_reverse),
+                       ("gradient_blend_space", gradient_blend_space),
+                       ("line_width_unit", line_width_unit)):
+        if value is not None:
+            params[key] = value
+    return execute_cmd("context_options", params)
+
+
+@mcp.tool()
+def gimp_context_stack(action: str) -> str:
+    """Push or pop the plug-in context stack (push/pop pairs nest)."""
+    return execute_cmd("context_stack", {"action": action})
+
+
+@mcp.tool()
 def gimp_reset_context() -> str:
     """Reset the context to GIMP's defaults and return the new snapshot."""
     return execute_cmd("context_reset")

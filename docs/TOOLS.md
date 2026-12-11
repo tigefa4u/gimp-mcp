@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-285 first-class MCP tools. Every tool returns a JSON object; errors
+287 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -38,6 +38,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_combine_masks`](#gimp-combine-masks)
 - [`gimp_context_restore`](#gimp-context-restore)
 - [`gimp_context_save`](#gimp-context-save)
+- [`gimp_context_stack`](#gimp-context-stack)
 - [`gimp_convert_color_profile`](#gimp-convert-color-profile)
 - [`gimp_convert_image_mode`](#gimp-convert-image-mode)
 - [`gimp_copy`](#gimp-copy)
@@ -232,6 +233,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_set_color_profile`](#gimp-set-color-profile)
 - [`gimp_set_colors`](#gimp-set-colors)
 - [`gimp_set_component`](#gimp-set-component)
+- [`gimp_set_context_options`](#gimp-set-context-options)
 - [`gimp_set_dither_matrix`](#gimp-set-dither-matrix)
 - [`gimp_set_filter_properties`](#gimp-set-filter-properties)
 - [`gimp_set_filter_visibility`](#gimp-set-filter-visibility)
@@ -564,6 +566,14 @@ gimp_context_save()
 ```
 
 Snapshot the full tool context (colours, resources, line, sampling, paint).
+
+## gimp_context_stack
+
+```python
+gimp_context_stack(action: str)
+```
+
+Push or pop the plug-in context stack (push/pop pairs nest).
 
 ## gimp_convert_color_profile
 
@@ -2288,6 +2298,14 @@ gimp_set_component(image_id: int, component: str, active: Optional[bool] = None,
 ```
 
 Toggle an image component (RED/GREEN/BLUE/GRAY/INDEXED/ALPHA) active or visible.
+
+## gimp_set_context_options
+
+```python
+gimp_set_context_options(opacity: Optional[float] = None, antialias: Optional[bool] = None, feather: Optional[bool] = None, feather_radius: Optional[float] = None, feather_radius_x: Optional[float] = None, feather_radius_y: Optional[float] = None, distance_metric: Optional[str] = None, diagonal_neighbors: Optional[bool] = None, gradient_repeat_mode: Optional[str] = None, gradient_reverse: Optional[bool] = None, gradient_blend_space: Optional[str] = None, line_width_unit: Optional[str] = None)
+```
+
+Set painting context knobs: opacity, antialias, feather, metrics, gradient fill options.
 
 ## gimp_set_dither_matrix
 

@@ -2036,6 +2036,21 @@ def gimp_rename_buffer(buffer_name: str, new_name: str) -> str:
 
 
 @mcp.tool()
+def gimp_get_buffer(name: str) -> str:
+    """Report a named clipboard buffer's dimensions and image type."""
+    return execute_cmd("buffer_get", {"name": name})
+
+
+@mcp.tool()
+def gimp_image_palette(image_id: int, palette: Optional[str] = None) -> str:
+    """Read an indexed image's colormap, or copy a named palette into it."""
+    params = {"image_id": image_id}
+    if palette is not None:
+        params["palette"] = palette
+    return execute_cmd("image_palette", params)
+
+
+@mcp.tool()
 def gimp_delete_buffer(buffer_name: str) -> str:
     """Delete a named buffer."""
     return execute_cmd("buffer_delete", {"buffer_name": buffer_name})

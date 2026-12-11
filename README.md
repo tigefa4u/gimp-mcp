@@ -283,6 +283,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_copy_to_buffer` | Copy into a named buffer (GIMP suffixes duplicate names) |
 | `gimp_paste_from_buffer` | Paste a named buffer into a layer |
 | `gimp_list_buffers` | List named buffers |
+| `gimp_get_buffer` / `gimp_image_palette` | Buffer dimensions/type; read or replace an indexed image's colormap |
 | `gimp_rename_buffer` | Rename a named buffer |
 | `gimp_delete_buffer` | Delete a named buffer |
 | `gimp_duplicate_image` | Duplicate a whole image into a new view |

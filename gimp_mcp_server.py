@@ -353,6 +353,8 @@ class MCPServer:
             "path_remove_stroke": self._cmd_remove_path_stroke,
             "path_close_stroke": self._cmd_close_path_stroke,
             "path_stroke_measure": self._cmd_path_stroke_measure,
+            "buffer_get": self._cmd_get_buffer,
+            "image_palette": self._cmd_image_palette,
             "guide_add": self._cmd_guide_add,
             "guide_list": self._cmd_guide_list,
             "guide_delete": self._cmd_guide_delete,
@@ -557,6 +559,7 @@ class MCPServer:
                 "precision_name": self._enum_name(img.get_precision()),
                 "unit": img.get_unit().get_name(),
                 "resolution": self._image_resolution(img),
+                "palette": img.get_palette().get_name() if img.get_palette() else None,
                 "components": components,
                 "layers": layers,
                 "channels": channels,
@@ -1894,6 +1897,58 @@ class MCPServer:
             result["point"] = {"distance": distance, "x": x, "y": y, "slope": slope,
                                "valid": bool(valid)}
         return {"status": "success", "result": result}
+
+    def _cmd_get_buffer(self, params):
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            return {"status": "error", "message": "Missing 'name'"}
+        available = list(Gimp.buffers_get_name_list(None) or [])
+        if name not in available:
+            return {"status": "error", "message": f"Buffer {name!r} not found"}
+        try:
+            width = self._pdb_run("gimp-buffer-get-width", **{"buffer-name": name}).index(1)
+            height = self._pdb_run("gimp-buffer-get-height", **{"buffer-name": name}).index(1)
+            image_type = self._pdb_run("gimp-buffer-get-image-type",
+                                       **{"buffer-name": name}).index(1)
+        except RuntimeError as e:
+            return {"status": "error", "message": f"Could not read buffer: {e}"}
+        return {"status": "success",
+                "result": {"name": name, "width": int(width), "height": int(height),
+                           "image_type": self._enum_name(image_type)}}
+
+    def _cmd_image_palette(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+
+        def summary(palette):
+            colors = []
+            if palette is not None:
+                try:
+                    colors = [[c.get_rgba().red, c.get_rgba().green, c.get_rgba().blue,
+                               c.get_rgba().alpha] for c in palette.get_colors()]
+                except Exception:
+                    colors = []
+            return {"palette": palette.get_name() if palette else None,
+                    "color_count": palette.get_color_count() if palette else 0,
+                    "columns": palette.get_columns() if palette else 0,
+                    "colors": colors[:256],
+                    "indexed": int(img.get_base_type()) == int(Gimp.ImageBaseType.INDEXED)}
+
+        if params.get("palette") is None:
+            return {"status": "success", "result": summary(img.get_palette())}
+        try:
+            palette = self._palette(params["palette"])
+        except ValueError as e:
+            return {"status": "error", "message": str(e)}
+        if int(img.get_base_type()) != int(Gimp.ImageBaseType.INDEXED):
+            return {"status": "error",
+                    "message": "Only indexed images carry a colormap; convert the image first"}
+        applied = img.set_palette(palette)
+        if applied is None:
+            return {"status": "error", "message": "GIMP rejected the palette"}
+        Gimp.displays_flush()
+        return {"status": "success", "result": summary(applied)}
 
     def _cmd_create_path(self, params):
         img, err = self._resolve_image(params)

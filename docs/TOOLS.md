@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-277 first-class MCP tools. Every tool returns a JSON object; errors
+279 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -82,6 +82,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_flip_path_stroke`](#gimp-flip-path-stroke)
 - [`gimp_format_info`](#gimp-format-info)
 - [`gimp_get_brush`](#gimp-get-brush)
+- [`gimp_get_buffer`](#gimp-get-buffer)
 - [`gimp_get_channel_info`](#gimp-get-channel-info)
 - [`gimp_get_color_profile`](#gimp-get-color-profile)
 - [`gimp_get_colors`](#gimp-get-colors)
@@ -117,6 +118,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_gradient_segment_op`](#gimp-gradient-segment-op)
 - [`gimp_histogram`](#gimp-histogram)
 - [`gimp_hue_saturation`](#gimp-hue-saturation)
+- [`gimp_image_palette`](#gimp-image-palette)
 - [`gimp_import_paths`](#gimp-import-paths)
 - [`gimp_insert_layer_into_group`](#gimp-insert-layer-into-group)
 - [`gimp_invert`](#gimp-invert)
@@ -956,6 +958,14 @@ gimp_get_brush(brush: str)
 
 Report a brush's generated shape, radius, spikes, hardness, aspect, angle, spacing, size.
 
+## gimp_get_buffer
+
+```python
+gimp_get_buffer(name: str)
+```
+
+Report a named clipboard buffer's dimensions and image type.
+
 ## gimp_get_channel_info
 
 ```python
@@ -1252,6 +1262,14 @@ gimp_hue_saturation(layer_id: int, hue_range: str = 'ALL', hue_offset: float = 0
 ```
 
 Shift hue, lightness, and saturation for a hue range.
+
+## gimp_image_palette
+
+```python
+gimp_image_palette(image_id: int, palette: Optional[str] = None)
+```
+
+Read an indexed image's colormap, or copy a named palette into it.
 
 ## gimp_import_paths
 

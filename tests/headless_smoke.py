@@ -2605,6 +2605,35 @@ def test_path_extras(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_buffer_and_image_palette(bridge):
+    section("buffer inspection and image colormap")
+    own = bridge.ok("image_new", width=30, height=20, fill_type="WHITE")
+    image_id = own["image_id"]
+    layer_id = own["layer_id"]
+    try:
+        copied = bridge.ok("buffer_copy", layer_id=layer_id, buffer_name="mcp-buf-info")
+        buffer_name = copied["buffer"]
+        info = bridge.ok("buffer_get", name=buffer_name)
+        check("buffer size reported", (info["width"], info["height"]) == (30, 20), str(info))
+        check("buffer type reported", info["image_type"].endswith("IMAGE"), str(info["image_type"]))
+        check("unknown buffer refused", "not found" in bridge.err("buffer_get", name="no-such-buffer"))
+
+        check("rgb image has no colormap", bridge.ok("image_palette", image_id=image_id)["palette"] is None)
+        check("rgb palette set refused", "Only indexed" in bridge.err(
+            "image_palette", image_id=image_id, palette="Default"))
+        bridge.ok("image_convert_mode", image_id=image_id, mode="INDEXED")
+        colormap = bridge.ok("image_palette", image_id=image_id)
+        check("indexed image has a colormap", colormap["palette"] is not None
+              and colormap["indexed"] is True and colormap["color_count"] >= 1, str(colormap))
+        applied = bridge.ok("image_palette", image_id=image_id, palette="Default")
+        check("palette copied into image", applied["color_count"] == 23, str(applied["color_count"]))
+        check("palette colours listed", len(applied["colors"]) == applied["color_count"])
+        check("image reports its palette",
+              bridge.ok("image_get", image_id=image_id)["palette"] is not None)
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2700,6 +2729,7 @@ def main():
         test_extract_and_levels(bridge)
         test_text_extras(bridge)
         test_path_extras(bridge)
+        test_buffer_and_image_palette(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

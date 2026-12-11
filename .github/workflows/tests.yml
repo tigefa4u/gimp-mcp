@@ -21,7 +21,7 @@ jobs:
           sudo add-apt-repository -y ppa:ubuntuhandbook1/gimp-3
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gimp python3-gi python3-pil gir1.2-freedesktop \
+            gimp python3-gi python3-pil python3-pip gir1.2-freedesktop \
             gir1.2-pango-1.0 gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0 \
             gir1.2-gegl-0.4 gir1.2-atk-1.0 gir1.2-glib-2.0
 
@@ -29,6 +29,11 @@ jobs:
         run: |
           gimp --version
           python3 -c "import gi; print('PyGObject', gi.__version__)"
+
+      - name: Install bridge dependency
+        # Only the MCP client needs the `mcp` package; GIMP's Python plug-ins
+        # use the system PyGObject. Ubuntu 26.04 is PEP 668 managed.
+        run: python3 -m pip install --user --break-system-packages 'mcp>=1.0,<2'
 
       - name: Install the plug-in
         run: python3 install.py

@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    # Ubuntu 26.04 runner (GA since September 2026). The archive GIMP is 3.2.2,
+    # so the GIMP 3 PPA is used to match the 3.2.8 this plug-in targets.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GIMP 3.2.8
+        run: |
+          sudo add-apt-repository -y ppa:ubuntuhandbook1/gimp-3
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gimp python3-gi python3-pil gir1.2-freedesktop \
+            gir1.2-pango-1.0 gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0 \
+            gir1.2-gegl-0.4 gir1.2-atk-1.0 gir1.2-glib-2.0
+
+      - name: Report versions
+        run: |
+          gimp --version
+          python3 -c "import gi; print('PyGObject', gi.__version__)"
+
+      - name: Install the plug-in
+        run: python3 install.py
+
+      # rawtherapee-cli is not installed, so the raw-decode test reports a skip.
+      - name: Headless integration suite
+        run: python3 tests/headless_smoke.py --start --gimp "$(command -v gimp)"
+
+      - name: Client resilience
+        run: python3 tests/test_client_resilience.py

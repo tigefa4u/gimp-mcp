@@ -1,5 +1,7 @@
 # GIMP-MCP: Integrating GIMP with AI through Model Context Protocol
 
+[![Tests](https://github.com/tigefa4u/gimp-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/tigefa4u/gimp-mcp/actions/workflows/tests.yml)
+
 **GIMP-MCP** connects the **GNU Image Manipulation Program (GIMP 3.x)** with AI models using the **Model Context Protocol (MCP)**. This integration enables AI assistants (such as Claude, Antigravity, Cursor, and custom MCP clients) to interact directly with GIMP: inspecting open canvases, creating layers, scaling images, applying GEGL filters, executing PDB procedures, and running custom Python scripts in real time.
 
 ---
@@ -469,6 +471,12 @@ Contributions to GIMP-MCP are welcome! Whether you are fixing bugs, improving GI
    `gi.require_version()` must run before the `gi.repository` imports. The `ci:`
    block in `.pre-commit-config.yaml` enables PR autofixes and monthly hook
    updates on pre-commit.ci.
+
+   GitHub Actions runs the same suite on `ubuntu-26.04`. Because the 26.04
+   archive ships GIMP 3.2.2, the job installs GIMP **3.2.8** from
+   `ppa:ubuntuhandbook1/gimp-3` and starts the runner with
+   `--gimp "$(command -v gimp)"`; Ubuntu exposes the binary as `gimp`, not
+   `gimp-3.2`.
 
 3. **Run the FastMCP bridge**:
    ```bash

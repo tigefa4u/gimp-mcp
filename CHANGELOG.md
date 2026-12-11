@@ -15,6 +15,10 @@ closing gaps found by auditing the 1,031 PDB procedures.
 
 ### Added
 
+- GitHub Actions workflow on `ubuntu-26.04` installing GIMP 3.2.8 from
+  `ppa:ubuntuhandbook1/gimp-3` (the 26.04 archive has 3.2.2) and running the
+  headless suite plus the client-resilience tests.
+
 - Brush resources: `gimp_get_brush`, `gimp_set_brush`, `gimp_create_brush`
   (generated shape, radius, spikes, hardness, aspect, angle, spacing, bitmap size).
 - Gradient editing: `gimp_get_gradient_segments`, `gimp_set_gradient_segment`,

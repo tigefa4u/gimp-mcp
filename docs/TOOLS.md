@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-279 first-class MCP tools. Every tool returns a JSON object; errors
+282 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -21,11 +21,13 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_align_layer`](#gimp-align-layer)
 - [`gimp_anchor_floating_selection`](#gimp-anchor-floating-selection)
 - [`gimp_apply_filter`](#gimp-apply-filter)
+- [`gimp_apply_image_policy`](#gimp-apply-image-policy)
 - [`gimp_autocrop`](#gimp-autocrop)
 - [`gimp_brightness_contrast`](#gimp-brightness-contrast)
 - [`gimp_bucket_fill`](#gimp-bucket-fill)
 - [`gimp_call_method`](#gimp-call-method)
 - [`gimp_channel_to_selection`](#gimp-channel-to-selection)
+- [`gimp_clean_image`](#gimp-clean-image)
 - [`gimp_clear_metadata_tag`](#gimp-clear-metadata-tag)
 - [`gimp_clear_selection`](#gimp-clear-selection)
 - [`gimp_close_image`](#gimp-close-image)
@@ -119,6 +121,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_histogram`](#gimp-histogram)
 - [`gimp_hue_saturation`](#gimp-hue-saturation)
 - [`gimp_image_palette`](#gimp-image-palette)
+- [`gimp_image_tattoo_state`](#gimp-image-tattoo-state)
 - [`gimp_import_paths`](#gimp-import-paths)
 - [`gimp_insert_layer_into_group`](#gimp-insert-layer-into-group)
 - [`gimp_invert`](#gimp-invert)
@@ -403,6 +406,14 @@ Parameters:
 Returns:
 - Status message.
 
+## gimp_apply_image_policy
+
+```python
+gimp_apply_image_policy(image_id: int, policy: str, interactive: bool = False)
+```
+
+Apply an import policy: rotate (EXIF orientation) or color-profile conversion.
+
 ## gimp_autocrop
 
 ```python
@@ -454,6 +465,14 @@ gimp_channel_to_selection(image_id: int, channel_id: int, operation: str = 'REPL
 ```
 
 Turn a channel into the image selection (REPLACE/ADD/SUBTRACT/INTERSECT).
+
+## gimp_clean_image
+
+```python
+gimp_clean_image(image_id: int)
+```
+
+Reset the image's dirty count to zero WITHOUT saving (gimp-image-clean-all).
 
 ## gimp_clear_metadata_tag
 
@@ -1270,6 +1289,14 @@ gimp_image_palette(image_id: int, palette: Optional[str] = None)
 ```
 
 Read an indexed image's colormap, or copy a named palette into it.
+
+## gimp_image_tattoo_state
+
+```python
+gimp_image_tattoo_state(image_id: int, state: Optional[int] = None)
+```
+
+Read or set the image's tattoo counter.
 
 ## gimp_import_paths
 

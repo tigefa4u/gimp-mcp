@@ -355,6 +355,9 @@ class MCPServer:
             "path_stroke_measure": self._cmd_path_stroke_measure,
             "buffer_get": self._cmd_get_buffer,
             "image_palette": self._cmd_image_palette,
+            "image_policy": self._cmd_apply_image_policy,
+            "image_clean": self._cmd_clean_image,
+            "image_tattoo": self._cmd_image_tattoo_state,
             "guide_add": self._cmd_guide_add,
             "guide_list": self._cmd_guide_list,
             "guide_delete": self._cmd_guide_delete,
@@ -560,6 +563,7 @@ class MCPServer:
                 "unit": img.get_unit().get_name(),
                 "resolution": self._image_resolution(img),
                 "palette": img.get_palette().get_name() if img.get_palette() else None,
+                "tattoo_state": int(img.get_tattoo_state()),
                 "components": components,
                 "layers": layers,
                 "channels": channels,
@@ -1949,6 +1953,49 @@ class MCPServer:
             return {"status": "error", "message": "GIMP rejected the palette"}
         Gimp.displays_flush()
         return {"status": "success", "result": summary(applied)}
+
+    def _cmd_apply_image_policy(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        policy = str(params.get("policy", "") or "").lower().replace("_", "-")
+        actions = {"rotate": img.policy_rotate,
+                   "color-profile": img.policy_color_profile}
+        if policy not in actions:
+            return {"status": "error",
+                    "message": f"Unknown policy {policy!r} (use rotate or color-profile)"}
+        interactive = bool(params.get("interactive", False))
+        try:
+            ok = actions[policy](interactive)
+        except Exception as e:
+            return {"status": "error", "message": f"Policy {policy} failed: {e}"}
+        Gimp.displays_flush()
+        return {"status": "success",
+                "result": {"policy": policy, "interactive": interactive, "applied": bool(ok),
+                           "width": img.get_width(), "height": img.get_height()}}
+
+    def _cmd_clean_image(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        ok = img.clean_all()
+        return {"status": "success", "result": {"cleaned": bool(ok), "dirty": bool(img.is_dirty())}}
+
+    def _cmd_image_tattoo_state(self, params):
+        img, err = self._resolve_image(params)
+        if err:
+            return err
+        if params.get("state") is None:
+            return {"status": "success", "result": {"tattoo_state": int(img.get_tattoo_state())}}
+        try:
+            state = int(params["state"])
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "state must be an integer"}
+        if state < 0:
+            return {"status": "error", "message": "state must not be negative"}
+        if not img.set_tattoo_state(state):
+            return {"status": "error", "message": "GIMP rejected the tattoo state"}
+        return {"status": "success", "result": {"tattoo_state": int(img.get_tattoo_state())}}
 
     def _cmd_create_path(self, params):
         img, err = self._resolve_image(params)

@@ -754,6 +754,28 @@ def gimp_flatten_image(image_id: int) -> str:
 
 
 @mcp.tool()
+def gimp_apply_image_policy(image_id: int, policy: str, interactive: bool = False) -> str:
+    """Apply an import policy: rotate (EXIF orientation) or color-profile conversion."""
+    return execute_cmd("image_policy", {"image_id": image_id, "policy": policy,
+                                        "interactive": interactive})
+
+
+@mcp.tool()
+def gimp_clean_image(image_id: int) -> str:
+    """Reset the image's dirty count to zero WITHOUT saving (gimp-image-clean-all)."""
+    return execute_cmd("image_clean", {"image_id": image_id})
+
+
+@mcp.tool()
+def gimp_image_tattoo_state(image_id: int, state: Optional[int] = None) -> str:
+    """Read or set the image's tattoo counter."""
+    params = {"image_id": image_id}
+    if state is not None:
+        params["state"] = state
+    return execute_cmd("image_tattoo", params)
+
+
+@mcp.tool()
 def gimp_set_image_file(image_id: int, path: str) -> str:
     """Mark the image's file path (what Save uses); does not write anything."""
     return execute_cmd("image_file_set", {"image_id": image_id, "path": path})

@@ -2634,6 +2634,37 @@ def test_buffer_and_image_palette(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
+def test_image_policies(bridge):
+    section("image policies, tattoo state, clean flag")
+    own = bridge.ok("image_new", width=20, height=10, fill_type="WHITE")
+    image_id = own["image_id"]
+    try:
+        rotated = bridge.ok("image_policy", image_id=image_id, policy="ROTATE")
+        check("rotate policy applied", rotated["applied"] is True
+              and (rotated["width"], rotated["height"]) == (20, 10), str(rotated))
+        profiled = bridge.ok("image_policy", image_id=image_id, policy="color-profile")
+        check("color-profile policy applied", profiled["applied"] is True, str(profiled))
+        check("unknown policy refused", "Unknown policy" in bridge.err(
+            "image_policy", image_id=image_id, policy="sharpness"))
+
+        tattoo = bridge.ok("image_tattoo", image_id=image_id)
+        check("tattoo state reported", isinstance(tattoo["tattoo_state"], int), str(tattoo))
+        check("tattoo state set", bridge.ok("image_tattoo", image_id=image_id,
+                                            state=42)["tattoo_state"] == 42)
+        check("tattoo state in image_get",
+              bridge.ok("image_get", image_id=image_id)["tattoo_state"] == 42)
+        check("negative tattoo refused", "not be negative" in bridge.err(
+            "image_tattoo", image_id=image_id, state=-1))
+
+        bridge.ok("fill", layer_id=own["layer_id"], fill_type="WHITE")
+        check("image dirty before clean", bridge.ok("image_get", image_id=image_id)["dirty"] is True)
+        cleaned = bridge.ok("image_clean", image_id=image_id)
+        check("image cleaned", cleaned["cleaned"] is True and cleaned["dirty"] is False, str(cleaned))
+        check("clean flag read back", bridge.ok("image_get", image_id=image_id)["dirty"] is False)
+    finally:
+        bridge.ok("close_image", image_id=image_id)
+
+
 def test_invalid(bridge):
     section("invalid input")
     own = bridge.ok("image_new", width=40, height=30, fill_type="WHITE")
@@ -2730,6 +2761,7 @@ def main():
         test_text_extras(bridge)
         test_path_extras(bridge)
         test_buffer_and_image_palette(bridge)
+        test_image_policies(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

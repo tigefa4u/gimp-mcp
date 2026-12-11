@@ -229,6 +229,7 @@ generated into [docs/TOOLS.md](docs/TOOLS.md) by
 | `gimp_set_undo_frozen` | Freeze/thaw undo recording (nestable) |
 | `gimp_get_selected_layers` / `gimp_set_selected_layers` | Read or set the layer selection |
 | `gimp_list_load_formats` | List the 91 file loaders |
+| `gimp_open_raw` | Decode a camera raw via rawtherapee-cli/darktable-cli, then load |
 | `gimp_load_layer` / `gimp_load_layers` | Load a file as one layer / all its layers |
 | `gimp_save_xcf` | Save a layered XCF (records it as the native file) |
 | `gimp_get_image_file` | Native and exported file paths with existence checks |

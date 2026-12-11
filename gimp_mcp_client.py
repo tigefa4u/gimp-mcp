@@ -1841,6 +1841,15 @@ def gimp_load_layers(image_id: int, file_path: str) -> str:
 
 
 @mcp.tool()
+def gimp_open_raw(path: str, decoder: str = "rawtherapee", timeout: float = 300) -> str:
+    """Decode a camera raw through rawtherapee-cli or darktable-cli, then load it in GIMP.
+
+    GIMP's own raw loaders need a running darktable/rawtherapee GUI and block in
+    headless sessions, so the CLI route is used instead."""
+    return execute_cmd("open_raw", {"path": path, "decoder": decoder, "timeout": timeout})
+
+
+@mcp.tool()
 def gimp_save_xcf(image_id: int, file_path: str) -> str:
     """Save the image as a layered XCF file."""
     return execute_cmd("save_xcf", {"image_id": image_id, "path": file_path})

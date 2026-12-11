@@ -10,7 +10,7 @@ in `gimp_mcp_server.py` (`PLUGIN_VERSION`) and `gimp_mcp_client.py`
 
 ## [0.6.0] - 2026-12-11
 
-Expands the typed surface from 252 to **287 MCP tools** (749 headless checks),
+Expands the typed surface from 252 to **288 MCP tools** (757 headless checks),
 closing gaps found by auditing the 1,031 PDB procedures.
 
 ### Added
@@ -36,6 +36,8 @@ closing gaps found by auditing the 1,031 PDB procedures.
 - Layers: `gimp_pick_layer` (layer visible at a coordinate); `gimp_get_item_info`
   reports tree position.
 - Buffers: `gimp_get_buffer` (dimensions, image type).
+- Raw decoding: `gimp_open_raw` decodes through `rawtherapee-cli`/`darktable-cli`
+  (GIMP's own raw loaders block in headless sessions) and loads the TIFF.
 - Context: `gimp_set_context_options` (opacity, antialias, feather, distance
   metric, diagonal neighbours, gradient repeat/reverse/blend space, line-width
   unit), `gimp_context_stack` (push/pop), `gimp_set_undo_frozen`,

@@ -1,7 +1,7 @@
 # gimp-mcp tool reference
 
 Generated from `gimp_mcp_client.py` by `tools/generate_tool_reference.py`.
-287 first-class MCP tools. Every tool returns a JSON object; errors
+288 first-class MCP tools. Every tool returns a JSON object; errors
 carry `status: "error"` and a `message`.
 
 The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
@@ -167,6 +167,7 @@ The escape hatches `gimp_execute_pdb`, `gimp_call_method`, and
 - [`gimp_new_channel_from_component`](#gimp-new-channel-from-component)
 - [`gimp_offset_layer`](#gimp-offset-layer)
 - [`gimp_open_file`](#gimp-open-file)
+- [`gimp_open_raw`](#gimp-open-raw)
 - [`gimp_paint`](#gimp-paint)
 - [`gimp_paint_method`](#gimp-paint-method)
 - [`gimp_paste`](#gimp-paste)
@@ -1686,6 +1687,17 @@ Parameters:
 
 Returns:
 - JSON object with opened image_id and dimensions.
+
+## gimp_open_raw
+
+```python
+gimp_open_raw(path: str, decoder: str = 'rawtherapee', timeout: float = 300)
+```
+
+Decode a camera raw through rawtherapee-cli or darktable-cli, then load it in GIMP.
+
+GIMP's own raw loaders need a running darktable/rawtherapee GUI and block in
+headless sessions, so the CLI route is used instead.
 
 ## gimp_paint
 

@@ -2702,7 +2702,7 @@ def test_copy_visible_and_pick(bridge):
         bridge.ok("close_image", image_id=image_id)
 
 
-def test_context_options(bridge):
+def test_context_knobs(bridge):
     section("context options and stack")
     before = bridge.ok("context_get")
     try:
@@ -2744,6 +2744,33 @@ def test_context_options(bridge):
                   diagonal_neighbors=False, gradient_repeat_mode="NONE",
                   gradient_reverse=False, gradient_blend_space="RGB_PERCEPTUAL",
                   line_width_unit="INCH")
+
+
+def test_raw_load(bridge):
+    section("raw decoding")
+    fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "sample.dng")
+    if not shutil.which("rawtherapee-cli"):
+        skip("raw decode", "rawtherapee-cli not installed")
+        return
+    try:
+        loaded = bridge.ok("open_raw", path=fixture, decoder="rawtherapee")
+        check("raw decoded and loaded", loaded["width"] >= 3000 and loaded["height"] >= 2000,
+              str((loaded["width"], loaded["height"])))
+        check("raw decoder reported", loaded["decoder"] == "rawtherapee"
+              and loaded["raw_path"].endswith("sample.dng"), str(loaded))
+        check("decode metrics reported", loaded["tiff_bytes"] > 0 and loaded["decode_seconds"] >= 0,
+              str((loaded["tiff_bytes"], loaded["decode_seconds"])))
+        bridge.ok("close_image", image_id=loaded["image_id"])
+        check("unknown decoder refused", "Unknown raw decoder" in bridge.err(
+            "open_raw", path=fixture, decoder="libraw"))
+        check("missing raw refused", "does not exist" in bridge.err(
+            "open_raw", path=os.path.join(os.path.dirname(fixture), "missing.dng")))
+        check("raw timeout validated", "between 10 and 3600" in bridge.err(
+            "open_raw", path=fixture, timeout=1))
+    except Exception:
+        raise
+    finally:
+        pass
 
 
 def test_invalid(bridge):
@@ -2823,7 +2850,6 @@ def main():
         test_ui_surface(bridge)
         test_resource_management(bridge)
         test_layer_helpers(bridge)
-        test_context_options(bridge)
         test_item_transforms(bridge)
         test_selection_helpers_and_dither(bridge)
         test_text_advanced_and_channel_attrs(bridge)
@@ -2845,6 +2871,8 @@ def main():
         test_image_policies(bridge)
         test_copy_visible_and_pick(bridge)
         test_context_options(bridge)
+        test_context_knobs(bridge)
+        test_raw_load(bridge)
         test_layers(bridge, image_id)
         test_export(bridge, image_id, workdir)
         test_escape_hatches(bridge, image_id)

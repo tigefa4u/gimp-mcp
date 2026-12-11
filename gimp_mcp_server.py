@@ -17,6 +17,10 @@ import socket
 import threading
 import queue
 import io
+import shutil
+import subprocess
+import tempfile
+import time
 import traceback
 import logging
 
@@ -445,6 +449,7 @@ class MCPServer:
             "duplicate_image": self._cmd_duplicate_image,
             "close_image": self._cmd_close_image,
             "file_load": self._cmd_file_load,
+            "open_raw": self._cmd_open_raw,
             "file_save": self._cmd_file_save,
             "export_image": self._cmd_export_image,
             "list_export_formats": self._cmd_list_export_formats,
@@ -8013,6 +8018,70 @@ class MCPServer:
                 "display_id": display_id,
             }
         }
+
+    _RAW_DECODERS = {
+        "rawtherapee": ("rawtherapee-cli", ("-t", "-o", "{out}", "-c", "{src}")),
+        "darktable": ("darktable-cli", ("{src}", "{out}")),
+    }
+
+    def _cmd_open_raw(self, params):
+        file_path = params.get("path")
+        if not isinstance(file_path, str) or not file_path:
+            return {"status": "error", "message": "Missing file 'path'"}
+        file_path = os.path.abspath(os.path.expanduser(file_path))
+        if not os.path.exists(file_path):
+            return {"status": "error", "message": f"File does not exist: {file_path}"}
+        decoder = str(params.get("decoder", "rawtherapee") or "").lower()
+        if decoder not in self._RAW_DECODERS:
+            return {"status": "error",
+                    "message": f"Unknown raw decoder {decoder!r} "
+                               f"(use {', '.join(sorted(self._RAW_DECODERS))})"}
+        binary_name, template = self._RAW_DECODERS[decoder]
+        binary = shutil.which(binary_name)
+        if not binary:
+            return {"status": "error",
+                    "message": f"{binary_name} is not installed; GIMP's own raw loaders "
+                               f"block in headless mode, so a CLI decoder is required"}
+        try:
+            timeout = float(params.get("timeout", 300))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "timeout must be a number"}
+        if not 10 <= timeout <= 3600:
+            return {"status": "error", "message": "timeout must be between 10 and 3600 seconds"}
+
+        workdir = tempfile.mkdtemp(prefix="gimp-mcp-raw-")
+        output = os.path.join(workdir, "decoded.tif")
+        command = [binary] + [part.format(src=file_path, out=output) for part in template]
+        started = time.time()
+        try:
+            completed = subprocess.run(command, cwd=workdir, capture_output=True,
+                                       text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            shutil.rmtree(workdir, ignore_errors=True)
+            return {"status": "error",
+                    "message": f"{decoder} decode timed out after {timeout:g}s"}
+        except OSError as e:
+            shutil.rmtree(workdir, ignore_errors=True)
+            return {"status": "error", "message": f"Could not run {binary_name}: {e}"}
+        if completed.returncode != 0 or not os.path.isfile(output) or os.path.getsize(output) == 0:
+            shutil.rmtree(workdir, ignore_errors=True)
+            detail = (completed.stderr or completed.stdout or "").strip().splitlines()
+            tail = " | ".join(detail[-3:])[:500]
+            return {"status": "error",
+                    "message": f"{decoder} decode failed (exit {completed.returncode})"
+                               + (f": {tail}" if tail else "")}
+        decode_seconds = round(time.time() - started, 2)
+        tiff_bytes = os.path.getsize(output)
+        try:
+            loaded = self._cmd_file_load({"path": output})
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+        if loaded.get("status") != "success":
+            return loaded
+        result = loaded["result"]
+        result.update({"raw_path": file_path, "decoder": decoder,
+                       "decode_seconds": decode_seconds, "tiff_bytes": tiff_bytes})
+        return {"status": "success", "result": result}
 
     def _cmd_file_save(self, params):
         image_id = params.get("image_id")

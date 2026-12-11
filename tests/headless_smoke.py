@@ -2170,6 +2170,17 @@ def test_context_save_restore_and_selected_items(bridge):
         check("dash restored", after["line_dash"] == saved["line_dash"], str(after["line_dash"]))
         check("restore requires a state", "'state' must be an object" in bridge.err(
             "context_restore", state=[1, 2]))
+        # Some CPUs/Babl versions land a few ULPs outside 0..1 after an sRGB
+        # round-trip; fixture from the GitHub ubuntu-26.04 failure.
+        noisy = bridge.ok("context_restore", state={
+            "foreground": [1.0000001, 0.0, 0.0, 1.0],
+            "background": [-0.0000001, 0.0, 1.0, 1.0]})
+        check("roundoff colours accepted", noisy["errors"] == [] and "foreground" in noisy["applied"],
+              str(noisy["errors"]))
+        check("roundoff clamped", all(0.0 <= v <= 1.0 for v in bridge.ok("context_get")["foreground"]),
+              str(bridge.ok("context_get")["foreground"]))
+        check("far out-of-range colour refused", "must be in 0.0-1.0" in bridge.err(
+            "context_restore", state={"foreground": [1.5, 0.0, 0.0, 1.0]}))
 
         partial = bridge.call("context_restore", state={"brush": "no-such-brush", "antialias": True})
         check("partial restore reports errors", partial["status"] == "error"

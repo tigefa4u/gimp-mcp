@@ -17,6 +17,7 @@ import socket
 import threading
 import queue
 import io
+import math
 import shutil
 import subprocess
 import tempfile
@@ -6962,8 +6963,13 @@ class MCPServer:
             rgba = [float(v) for v in value]
             if len(rgba) == 3:
                 rgba.append(1.0)
-            if any(v < 0.0 or v > 1.0 for v in rgba):
+            if not all(math.isfinite(v) for v in rgba):
+                raise ValueError("color components must be finite")
+            # GIMP's sRGB<->linear round-trip can land a few ULPs outside 0..1
+            # depending on CPU/Babl; reject only real mistakes, clamp roundoff.
+            if any(v < -1e-4 or v > 1.0 + 1e-4 for v in rgba):
                 raise ValueError("color components must be in 0.0-1.0")
+            rgba = [min(1.0, max(0.0, v)) for v in rgba]
             color = Gegl.Color.new("black")
             color.set_rgba(*rgba)
             return color

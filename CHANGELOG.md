@@ -60,6 +60,11 @@ closing gaps found by auditing the 1,031 PDB procedures.
 
 ### Fixed
 
+- Color lists now tolerate a 1e-4 roundoff outside 0..1 and clamp it; the
+  ubuntu-26.04 CI run failed `context_restore` because GIMP's sRGB<->linear
+  round-trip produced `1.0000001` on that CPU. Non-finite and genuinely
+  out-of-range components are still rejected.
+
 - Client tool signatures no longer use shared mutable `{}`/`[]` defaults
   (`gimp_apply_filter`, `gimp_execute_pdb`, `gimp_call_method`, `gimp_add_filter`,
   `gimp_set_filter_properties`, `call_api`, `gimp_export_image`); values are

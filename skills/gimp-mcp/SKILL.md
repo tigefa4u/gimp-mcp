@@ -1,6 +1,7 @@
 ---
 name: gimp-mcp
 description: Control GIMP 3.2 through the gimp-mcp MCP server to inspect images, edit layers, selections, text, and paths, apply GEGL filters, and export files.
+license: GPL-3.0-only
 ---
 
 # GIMP via gimp-mcp
